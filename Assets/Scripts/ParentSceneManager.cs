@@ -29,6 +29,13 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private TMP_InputField rewardExpInput;
     [SerializeField] private TMP_Text saveFeedbackText;
 
+    // ==========================================
+    // フィールド欄に追加
+    // ==========================================
+    [Header("API連携用：クエスト承認パネルUI")]
+    [SerializeField] private TMP_Text approveDateText;   // ParentQuestApprovePanel > MainArea > DateText
+    [SerializeField] private TMP_Text approveLogText;    // ParentQuestApprovePanel > MainArea > LogText
+
     // 取得したデータの保持リスト（承認や編集で参照）
     private List<QuestData> cachedQuests = new List<QuestData>();
     private List<QuestLogData> cachedLogs = new List<QuestLogData>();
@@ -228,6 +235,8 @@ public class ParentSceneManager : MonoBehaviour
                 rowRect.localScale = Vector3.one;
             }
 
+            bool isFailed = string.Equals(log.result, "FAILED", System.StringComparison.OrdinalIgnoreCase);
+
             // 1. LogMessage の日時とクエスト名を反映
             Transform msgTrans = row.transform.Find("LogMessage");
             if (msgTrans != null)
@@ -237,28 +246,44 @@ public class ParentSceneManager : MonoBehaviour
                 {
                     string questTitle = GetQuestTitleById(log.questId);
                     string formattedTime = FormatExecutedAt(log.executedAt);
-                    msgText.text = $"{formattedTime}\n「{questTitle}」クリア！";
+
+                    if (isFailed)
+                    {
+                        msgText.text = $"{formattedTime}\n「{questTitle}」失敗…";
+                    }
+                    else
+                    {
+                        msgText.text = $"{formattedTime}\n「{questTitle}」クリア！";
+                    }
                 }
             }
 
-            // 2. ConfirmButton の状態（済み / 確認）と色・クリックイベントを設定
+            // 2. ConfirmButton の状態（失敗 / 済み / 確認）と色・クリックイベントを設定
             Transform btnTrans = row.transform.Find("ConfirmButton");
             if (btnTrans != null)
             {
+                btnTrans.gameObject.SetActive(true);
                 Button btn = btnTrans.GetComponent<Button>();
                 Image btnImg = btnTrans.GetComponent<Image>();
                 TMP_Text btnText = btnTrans.GetComponentInChildren<TMP_Text>();
 
-                if (log.parentApprovalStatus)
+                if (isFailed)
                 {
-                    // 承認済み：グレーの「済み」
+                    // 失敗：グレーの「失敗」（操作無効）
+                    if (btnText != null) btnText.text = "失敗";
+                    if (btnImg != null) btnImg.color = new Color(0.6f, 0.6f, 0.6f, 1f);
+                    if (btn != null) btn.interactable = false;
+                }
+                else if (log.parentApprovalStatus)
+                {
+                    // 承認済み：グレーの「済み」（操作無効）
                     if (btnText != null) btnText.text = "済み";
                     if (btnImg != null) btnImg.color = new Color(0.6f, 0.6f, 0.6f, 1f);
                     if (btn != null) btn.interactable = false;
                 }
                 else
                 {
-                    // 未承認：赤色の「確認」
+                    // 未承認：赤色の「確認」（タップで承認パネルへ）
                     if (btnText != null) btnText.text = "確認";
                     if (btnImg != null) btnImg.color = new Color(0.9f, 0.1f, 0.1f, 1f);
                     if (btn != null)
@@ -277,14 +302,6 @@ public class ParentSceneManager : MonoBehaviour
         {
             contentRect.sizeDelta = new Vector2(0f, rowHeight * cachedLogs.Count);
         }
-    }
-
-    // 赤色の「確認」ボタンを押したときの処理
-    private void OnClickLogConfirmButton(string logId)
-    {
-        selectedLogIdForApproval = logId;
-        Debug.Log($"[保護者] 承認対象ログを選択: logId={logId}");
-        ShowPanel(parentQuestApprovePanel);
     }
 
     // questId（例: Q001）からクエスト名を取得
@@ -349,25 +366,50 @@ public class ParentSceneManager : MonoBehaviour
         ));
     }
 
-    // 4. 達成承認＆コイン・経験値付与（POST /api/logs/approve）
+    // ==========================================
+    // OnClickLogConfirmButton と 承認・却下メソッドを差し替え
+    // ==========================================
+
+    // 赤色の「確認」ボタンを押したときの処理
+    private void OnClickLogConfirmButton(string logId)
+    {
+        selectedLogIdForApproval = logId;
+        QuestLogData targetLog = cachedLogs.Find(l => l.logId == logId);
+
+        if (targetLog != null)
+        {
+            if (approveDateText != null)
+            {
+                approveDateText.text = FormatExecutedAt(targetLog.executedAt);
+            }
+
+            if (approveLogText != null)
+            {
+                QuestData q = cachedQuests.Find(item => item.questId == targetLog.questId);
+                string title = (q != null && !string.IsNullOrEmpty(q.title)) ? q.title : targetLog.questId;
+                int coins = q != null ? q.rewardCoins : 0;
+                int exp = q != null ? q.rewardExp : 0;
+
+                approveLogText.text = $"{title}[完了]（所要時間：{targetLog.durationMinutes}分）\n付与報酬：コイン +{coins}枚 / EXP +{exp}";
+            }
+        }
+
+        // ホーム画面の後ろに重ねてダイアログ表示
+        OpenDialog(parentQuestApprovePanel);
+    }
+
     // ParentQuestApprovePanel の「承認する」ボタンの OnClick に設定
     public void OnClickApproveLatestLog()
     {
-        if (string.IsNullOrEmpty(selectedLogIdForApproval))
-        {
-            Debug.Log("未承認のクエストログがありません");
-            return;
-        }
-
-        ApproveLog(selectedLogForApproval: selectedLogIdForApproval);
+        if (string.IsNullOrEmpty(selectedLogIdForApproval)) return;
+        ApproveLog(selectedLogIdForApproval);
     }
 
-    // 特定の logId を指定して承認する場合用
-    public void ApproveLog(string selectedLogForApproval)
+    public void ApproveLog(string targetLogId)
     {
         ApproveRequest req = new ApproveRequest
         {
-            logId = selectedLogForApproval,
+            logId = targetLogId,
             userId = GetCurrentUserId()
         };
 
@@ -377,11 +419,36 @@ public class ParentSceneManager : MonoBehaviour
             json,
             onSuccess: (responseJson) =>
             {
-                Debug.Log($"[保護者] ログ承認完了: {selectedLogForApproval}");
-                FetchLogs(); // ログ一覧を再取得してボタンを「済み」に更新
-                ShowPanel(parentHomeCalenderPanel);
+                Debug.Log($"[保護者] ログ承認完了: {targetLogId}");
+                CloseDialog(parentQuestApprovePanel);
+                FetchLogs(); // ホーム画面のボタンをグレーの「済み」に更新
             },
             onError: (err) => Debug.LogError($"[保護者] 承認エラー: {err}")
+        ));
+    }
+
+    // ParentQuestApprovePanel の「却下する」ボタンの OnClick に設定
+    public void OnClickRejectSelectedLog()
+    {
+        if (string.IsNullOrEmpty(selectedLogIdForApproval)) return;
+
+        ApproveRequest req = new ApproveRequest
+        {
+            logId = selectedLogIdForApproval,
+            userId = GetCurrentUserId()
+        };
+
+        string json = JsonUtility.ToJson(req);
+        StartCoroutine(ApiClient.Instance.PostRequest(
+            "/logs/reject",
+            json,
+            onSuccess: (responseJson) =>
+            {
+                Debug.Log($"[保護者] ログ却下完了: {selectedLogIdForApproval}");
+                CloseDialog(parentQuestApprovePanel);
+                FetchLogs(); // ホーム画面のボタンをグレーの「失敗」に更新
+            },
+            onError: (err) => Debug.LogError($"[保護者] 却下エラー: {err}")
         ));
     }
 

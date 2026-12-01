@@ -178,6 +178,8 @@ MonoBehaviour:
   rewardCoinsInput: {fileID: 1220657318}
   rewardExpInput: {fileID: 758492248}
   saveFeedbackText: {fileID: 0}
+  approveDateText: {fileID: 1267108690}
+  approveLogText: {fileID: 690772981}
 --- !u!1 &6857676
 GameObject:
   m_ObjectHideFlags: 0
@@ -4265,7 +4267,19 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 173704954}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 3962199}
+        m_TargetAssemblyTypeName: ParentSceneManager, Assembly-CSharp
+        m_MethodName: OnClickRejectSelectedLog
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &173704954
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21372,10 +21386,10 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 3962199}
         m_TargetAssemblyTypeName: ParentSceneManager, Assembly-CSharp
-        m_MethodName: ShowPanel
+        m_MethodName: CloseDialog
         m_Mode: 2
         m_Arguments:
-          m_ObjectArgument: {fileID: 789593250}
+          m_ObjectArgument: {fileID: 1602495114}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.GameObject, UnityEngine
           m_IntArgument: 0
           m_FloatArgument: 0
@@ -55535,7 +55549,19 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 2129320980}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 3962199}
+        m_TargetAssemblyTypeName: ParentSceneManager, Assembly-CSharp
+        m_MethodName: OnClickApproveLatestLog
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &2129320980
 MonoBehaviour:
   m_ObjectHideFlags: 0
