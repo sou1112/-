@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
 
@@ -13,6 +14,10 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private GameObject parentQuestEditPanel;
     [SerializeField] private GameObject parentDailyQuestSelectPanel;
     [SerializeField] private GameObject parentQuestListPanel;
+
+    [Header("API連携用：クエストログ動的生成UI")]
+    [SerializeField] private Transform questLogContent;   // QuestLogPanel を割り当て
+    [SerializeField] private GameObject logAreaPrefab;    // プレハブ化した LogArea を割り当て
 
     [Header("API連携用：クエスト一覧・ログ表示（任意・デバッグ/画面表示用）")]
     [SerializeField] private TMP_Text questListSummaryText;   // クエスト一覧をテキスト表示する場合
@@ -31,12 +36,11 @@ public class ParentSceneManager : MonoBehaviour
 
     private void Start()
     {
-        // ゲーム開始時はホーム画面（SRP-02）を表示
+        // ゲーム開始時はホーム画面を表示
         ShowPanel(parentHomeCalenderPanel);
 
-        // 保護者シーン起動時にDBから最新のクエスト一覧とログ一覧を取得
-        FetchQuests();
-        FetchLogs();
+        // 先にクエスト一覧を取得し、完了後にログ一覧を取得（questId→タイトル変換のため）
+        FetchQuestsAndLogs();
     }
 
     // パネル切り替え用（他を全部隠して指定した1枚だけ出す）
@@ -83,6 +87,30 @@ public class ParentSceneManager : MonoBehaviour
         return string.IsNullOrEmpty(UserSession.UserId) ? "U001" : UserSession.UserId;
     }
 
+    // クエスト一覧 ➔ ログ一覧の順で取得
+    public void FetchQuestsAndLogs()
+    {
+        string userId = GetCurrentUserId();
+        StartCoroutine(ApiClient.Instance.GetRequest(
+            $"/quests?userId={userId}",
+            onSuccess: (json) =>
+            {
+                QuestListResponse res = JsonUtility.FromJson<QuestListResponse>(json);
+                cachedQuests = res != null && res.items != null ? res.items : new List<QuestData>();
+                Debug.Log($"[保護者] クエスト一覧取得成功: {cachedQuests.Count}件");
+                UpdateQuestSummaryText();
+
+                // クエスト名辞書が揃ってからログ一覧を取得
+                FetchLogs();
+            },
+            onError: (err) =>
+            {
+                Debug.LogError($"[保護者] クエスト取得エラー: {err}");
+                FetchLogs();
+            }
+        ));
+    }
+
     // 1. クエスト一覧を取得（GET /api/quests?userId=...）
     public void FetchQuests()
     {
@@ -94,19 +122,21 @@ public class ParentSceneManager : MonoBehaviour
                 QuestListResponse res = JsonUtility.FromJson<QuestListResponse>(json);
                 cachedQuests = res != null && res.items != null ? res.items : new List<QuestData>();
                 Debug.Log($"[保護者] クエスト一覧取得成功: {cachedQuests.Count}件");
-
-                if (questListSummaryText != null)
-                {
-                    string display = "";
-                    foreach (var q in cachedQuests)
-                    {
-                        display += $"・{q.title}（コイン:{q.rewardCoins} / EXP:{q.rewardExp}）\n";
-                    }
-                    questListSummaryText.text = string.IsNullOrEmpty(display) ? "登録されたクエストはありません" : display;
-                }
+                UpdateQuestSummaryText();
             },
             onError: (err) => Debug.LogError($"[保護者] クエスト取得エラー: {err}")
         ));
+    }
+
+    private void UpdateQuestSummaryText()
+    {
+        if (questListSummaryText == null) return;
+        string display = "";
+        foreach (var q in cachedQuests)
+        {
+            display += $"・{q.title}（コイン:{q.rewardCoins} / EXP:{q.rewardExp}）\n";
+        }
+        questListSummaryText.text = string.IsNullOrEmpty(display) ? "登録されたクエストはありません" : display;
     }
 
     // 2. クエストログ一覧を取得（GET /api/logs?userId=...）
@@ -128,7 +158,6 @@ public class ParentSceneManager : MonoBehaviour
                     string status = log.parentApprovalStatus ? "【承認済】" : "【未承認】";
                     display += $"{status} {log.executedAt} (クエストID: {log.questId})\n";
 
-                    // 一番新しい未承認ログを承認対象として自動セット
                     if (!log.parentApprovalStatus && string.IsNullOrEmpty(selectedLogIdForApproval))
                     {
                         selectedLogIdForApproval = log.logId;
@@ -139,9 +168,144 @@ public class ParentSceneManager : MonoBehaviour
                 {
                     unapprovedLogText.text = string.IsNullOrEmpty(display) ? "クエスト履歴はありません" : display;
                 }
+
+                // 画面右側の QuestLogPanel 内にログ行を動的生成
+                RenderQuestLogList();
             },
             onError: (err) => Debug.LogError($"[保護者] ログ取得エラー: {err}")
         ));
+    }
+
+    // QuestLogPanel 内に LogArea プレハブを動的生成して縦に並べる
+    private void RenderQuestLogList()
+    {
+        if (questLogContent == null || logAreaPrefab == null)
+        {
+            Debug.LogWarning("[保護者] QuestLogContent または LogAreaPrefab が未割り当てです");
+            return;
+        }
+
+        // Content に付いているレイアウト自動調整コンポーネントがあれば無効化（コード側で正確に並べるため）
+        var vlg = questLogContent.GetComponent<VerticalLayoutGroup>();
+        if (vlg != null) vlg.enabled = false;
+        var csf = questLogContent.GetComponent<ContentSizeFitter>();
+        if (csf != null) csf.enabled = false;
+
+        // 既存の行をすべて削除
+        foreach (Transform child in questLogContent)
+        {
+            Destroy(child.gameObject);
+        }
+
+        // Content 自体の RectTransform を上端ストレッチ（幅いっぱい）に強制設定
+        RectTransform contentRect = questLogContent.GetComponent<RectTransform>();
+        if (contentRect != null)
+        {
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.offsetMin = new Vector2(0f, contentRect.offsetMin.y);
+            contentRect.offsetMax = new Vector2(0f, 0f);
+            contentRect.anchoredPosition = Vector2.zero;
+        }
+
+        float rowHeight = 120f; // 1行あたりの高さ（必要に応じて 100〜140 で調整可）
+
+        // ログ件数分だけ行を生成し、上から順に Y 座標をずらして配置
+        for (int i = 0; i < cachedLogs.Count; i++)
+        {
+            var log = cachedLogs[i];
+            GameObject row = Instantiate(logAreaPrefab, questLogContent);
+
+            RectTransform rowRect = row.GetComponent<RectTransform>();
+            if (rowRect != null)
+            {
+                rowRect.anchorMin = new Vector2(0f, 1f);
+                rowRect.anchorMax = new Vector2(1f, 1f);
+                rowRect.pivot = new Vector2(0.5f, 1f);
+                rowRect.offsetMin = new Vector2(0f, -rowHeight * (i + 1));
+                rowRect.offsetMax = new Vector2(0f, -rowHeight * i);
+                rowRect.localScale = Vector3.one;
+            }
+
+            // 1. LogMessage の日時とクエスト名を反映
+            Transform msgTrans = row.transform.Find("LogMessage");
+            if (msgTrans != null)
+            {
+                TMP_Text msgText = msgTrans.GetComponent<TMP_Text>();
+                if (msgText != null)
+                {
+                    string questTitle = GetQuestTitleById(log.questId);
+                    string formattedTime = FormatExecutedAt(log.executedAt);
+                    msgText.text = $"{formattedTime}\n「{questTitle}」クリア！";
+                }
+            }
+
+            // 2. ConfirmButton の状態（済み / 確認）と色・クリックイベントを設定
+            Transform btnTrans = row.transform.Find("ConfirmButton");
+            if (btnTrans != null)
+            {
+                Button btn = btnTrans.GetComponent<Button>();
+                Image btnImg = btnTrans.GetComponent<Image>();
+                TMP_Text btnText = btnTrans.GetComponentInChildren<TMP_Text>();
+
+                if (log.parentApprovalStatus)
+                {
+                    // 承認済み：グレーの「済み」
+                    if (btnText != null) btnText.text = "済み";
+                    if (btnImg != null) btnImg.color = new Color(0.6f, 0.6f, 0.6f, 1f);
+                    if (btn != null) btn.interactable = false;
+                }
+                else
+                {
+                    // 未承認：赤色の「確認」
+                    if (btnText != null) btnText.text = "確認";
+                    if (btnImg != null) btnImg.color = new Color(0.9f, 0.1f, 0.1f, 1f);
+                    if (btn != null)
+                    {
+                        btn.interactable = true;
+                        string targetLogId = log.logId;
+                        btn.onClick.RemoveAllListeners();
+                        btn.onClick.AddListener(() => OnClickLogConfirmButton(targetLogId));
+                    }
+                }
+            }
+        }
+
+        // Content の全体の高さを「行数 × 1行の高さ」に設定（これでスクロール範囲が自動決定される）
+        if (contentRect != null)
+        {
+            contentRect.sizeDelta = new Vector2(0f, rowHeight * cachedLogs.Count);
+        }
+    }
+
+    // 赤色の「確認」ボタンを押したときの処理
+    private void OnClickLogConfirmButton(string logId)
+    {
+        selectedLogIdForApproval = logId;
+        Debug.Log($"[保護者] 承認対象ログを選択: logId={logId}");
+        ShowPanel(parentQuestApprovePanel);
+    }
+
+    // questId（例: Q001）からクエスト名を取得
+    private string GetQuestTitleById(string questId)
+    {
+        if (cachedQuests != null)
+        {
+            var found = cachedQuests.Find(q => q.questId == questId);
+            if (found != null && !string.IsNullOrEmpty(found.title)) return found.title;
+        }
+        return questId;
+    }
+
+    // "2026-11-27T19:30:00" を "11/27 7:30 PM" 形式に変換
+    private string FormatExecutedAt(string isoString)
+    {
+        if (System.DateTime.TryParse(isoString, out System.DateTime dt))
+        {
+            return dt.ToString("M/d h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return isoString ?? "";
     }
 
     // 3. クエスト新規登録・保存（POST /api/quests）
@@ -175,7 +339,7 @@ public class ParentSceneManager : MonoBehaviour
             {
                 Debug.Log("[保護者] クエスト保存成功");
                 if (saveFeedbackText != null) saveFeedbackText.text = "クエストを保存しました！";
-                FetchQuests(); // 一覧を再取得して最新化
+                FetchQuests();
                 ShowPanel(parentQuestListPanel);
             },
             onError: (err) =>
@@ -195,15 +359,15 @@ public class ParentSceneManager : MonoBehaviour
             return;
         }
 
-        ApproveLog(selectedLogIdForApproval);
+        ApproveLog(selectedLogForApproval: selectedLogIdForApproval);
     }
 
     // 特定の logId を指定して承認する場合用
-    public void ApproveLog(string targetLogId)
+    public void ApproveLog(string selectedLogForApproval)
     {
         ApproveRequest req = new ApproveRequest
         {
-            logId = targetLogId,
+            logId = selectedLogForApproval,
             userId = GetCurrentUserId()
         };
 
@@ -213,8 +377,8 @@ public class ParentSceneManager : MonoBehaviour
             json,
             onSuccess: (responseJson) =>
             {
-                Debug.Log($"[保護者] ログ承認完了: {targetLogId}");
-                FetchLogs(); // ログ一覧を再取得して【承認済】に更新
+                Debug.Log($"[保護者] ログ承認完了: {selectedLogForApproval}");
+                FetchLogs(); // ログ一覧を再取得してボタンを「済み」に更新
                 ShowPanel(parentHomeCalenderPanel);
             },
             onError: (err) => Debug.LogError($"[保護者] 承認エラー: {err}")
