@@ -12320,13 +12320,14 @@ GameObject:
   - component: {fileID: 845475183}
   - component: {fileID: 845475182}
   - component: {fileID: 845475184}
+  - component: {fileID: 845475185}
   m_Layer: 5
   m_Name: SettingPanel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &845475181
 RectTransform:
   m_ObjectHideFlags: 0
@@ -12401,6 +12402,42 @@ MonoBehaviour:
   m_EffectColor: {r: 0.30588236, g: 0.654902, b: 0.18039216, a: 1}
   m_EffectDistance: {x: 10, y: -10}
   m_UseGraphicAlpha: 1
+--- !u!114 &845475185
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 845475180}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11e140e9a4feb9743a02d97ecbf9e75b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SettingPanelController
+  seButtons:
+  - {fileID: 749903997}
+  - {fileID: 842585073}
+  - {fileID: 1593858121}
+  - {fileID: 400070825}
+  bgmButtons:
+  - {fileID: 1271415153}
+  - {fileID: 377044010}
+  - {fileID: 759917887}
+  - {fileID: 195183377}
+  notifyOnButton: {fileID: 2121830760}
+  notifyOffButton: {fileID: 1287015356}
+  ttsOnButton: {fileID: 1844704211}
+  ttsOffButton: {fileID: 1737306047}
+  seActiveColor: {r: 0.25, g: 0.65, b: 0.25, a: 1}
+  bgmActiveColor: {r: 0.9, g: 0.1, b: 0.1, a: 1}
+  notifyActiveColor: {r: 0.95, g: 0.9, b: 0.1, a: 1}
+  ttsActiveColor: {r: 0.85, g: 0.85, b: 0.85, a: 1}
+  inactiveBgColor: {r: 1, g: 1, b: 1, a: 1}
+  activeTextColor: {r: 1, g: 1, b: 1, a: 1}
+  inactiveTextColor: {r: 0, g: 0, b: 0, a: 1}
+  bgmAudioSource: {fileID: 0}
+  seAudioSource: {fileID: 0}
+  tapSeClip: {fileID: 0}
 --- !u!1 &850653667
 GameObject:
   m_ObjectHideFlags: 0
@@ -12437,9 +12474,9 @@ RectTransform:
   - {fileID: 30242175}
   m_Father: {fileID: 985383730}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 860, y: -475}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &850653669
@@ -14356,7 +14393,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1001203160
 RectTransform:
   m_ObjectHideFlags: 0
@@ -17122,9 +17159,9 @@ RectTransform:
   - {fileID: 891944879}
   m_Father: {fileID: 985383730}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 860, y: -95}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1147534217
@@ -21379,9 +21416,9 @@ RectTransform:
   - {fileID: 1737306046}
   m_Father: {fileID: 985383730}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 860, y: -665}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1411731644
@@ -24873,9 +24910,9 @@ RectTransform:
   - {fileID: 824405796}
   m_Father: {fileID: 985383730}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 860, y: -285}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1695194879
