@@ -36,6 +36,9 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private TMP_Text approveDateText;   // ParentQuestApprovePanel > MainArea > DateText
     [SerializeField] private TMP_Text approveLogText;    // ParentQuestApprovePanel > MainArea > LogText
 
+    [Header("API連携用：習慣カレンダー")]
+    [SerializeField] private HabitCalendarController habitCalendarController;
+
     // 取得したデータの保持リスト（承認や編集で参照）
     private List<QuestData> cachedQuests = new List<QuestData>();
     private List<QuestLogData> cachedLogs = new List<QuestLogData>();
@@ -130,6 +133,7 @@ public class ParentSceneManager : MonoBehaviour
                 cachedQuests = res != null && res.items != null ? res.items : new List<QuestData>();
                 Debug.Log($"[保護者] クエスト一覧取得成功: {cachedQuests.Count}件");
                 UpdateQuestSummaryText();
+                FetchLogs(); // ← この1行を追加（クエスト名一覧の取得完了後にログとカレンダーを描画する）
             },
             onError: (err) => Debug.LogError($"[保護者] クエスト取得エラー: {err}")
         ));
@@ -141,7 +145,8 @@ public class ParentSceneManager : MonoBehaviour
         string display = "";
         foreach (var q in cachedQuests)
         {
-            display += $"・{q.title}（コイン:{q.rewardCoins} / EXP:{q.rewardExp}）\n";
+            string title = GetQuestTitleById(q.questId);
+            display += $"・{title}（コイン:{q.rewardCoins} / EXP:{q.rewardExp}）\n";
         }
         questListSummaryText.text = string.IsNullOrEmpty(display) ? "登録されたクエストはありません" : display;
     }
@@ -178,9 +183,56 @@ public class ParentSceneManager : MonoBehaviour
 
                 // 画面右側の QuestLogPanel 内にログ行を動的生成
                 RenderQuestLogList();
+                UpdateCalendarFromLogs();
             },
             onError: (err) => Debug.LogError($"[保護者] ログ取得エラー: {err}")
         ));
+    }
+
+    // ログ一覧を日付ごとに集計して HabitCalendarController へ渡す
+    private void UpdateCalendarFromLogs()
+    {
+        if (habitCalendarController == null) return;
+
+        // 0:記録なし, 1:全クリア(★), 2:失敗あり(コラゴン)
+        var statusMap = new Dictionary<System.DateTime, int>();
+        var completedTitles = new Dictionary<System.DateTime, List<string>>();
+
+        foreach (var log in cachedLogs)
+        {
+            if (string.IsNullOrEmpty(log.executedAt)) continue;
+            if (!System.DateTime.TryParse(log.executedAt, out System.DateTime dt)) continue;
+
+            System.DateTime dateKey = dt.Date;
+            bool isFailed = string.Equals(log.result, "FAILED", System.StringComparison.OrdinalIgnoreCase);
+
+            if (isFailed)
+            {
+                // 1件でも FAILED があればその日はコラゴン（2）確定
+                statusMap[dateKey] = 2;
+            }
+            else
+            {
+                // まだ失敗が記録されていなければ★（1）にする
+                if (!statusMap.ContainsKey(dateKey))
+                {
+                    statusMap[dateKey] = 1;
+                }
+
+                // 完了したタスク名リストに追加（同じクエストの重複は除外）
+                if (!completedTitles.ContainsKey(dateKey))
+                {
+                    completedTitles[dateKey] = new List<string>();
+                }
+                string title = GetQuestTitleById(log.questId);
+                if (!completedTitles[dateKey].Contains(title))
+                {
+                    completedTitles[dateKey].Add(title);
+                }
+            }
+        }
+
+        habitCalendarController.SetLogRecords(statusMap, completedTitles);
     }
 
     // QuestLogPanel 内に LogArea プレハブを動的生成して縦に並べる
@@ -307,10 +359,12 @@ public class ParentSceneManager : MonoBehaviour
     // questId（例: Q001）からクエスト名を取得
     private string GetQuestTitleById(string questId)
     {
-        if (cachedQuests != null)
+        if (string.IsNullOrEmpty(questId)) return "";
+        QuestData q = cachedQuests.Find(item => item.questId == questId);
+        if (q != null)
         {
-            var found = cachedQuests.Find(q => q.questId == questId);
-            if (found != null && !string.IsNullOrEmpty(found.title)) return found.title;
+            if (!string.IsNullOrEmpty(q.questName)) return q.questName;
+            if (!string.IsNullOrEmpty(q.title)) return q.title;
         }
         return questId;
     }
@@ -386,7 +440,7 @@ public class ParentSceneManager : MonoBehaviour
             if (approveLogText != null)
             {
                 QuestData q = cachedQuests.Find(item => item.questId == targetLog.questId);
-                string title = (q != null && !string.IsNullOrEmpty(q.title)) ? q.title : targetLog.questId;
+                string title = GetQuestTitleById(targetLog.questId);
                 int coins = q != null ? q.rewardCoins : 0;
                 int exp = q != null ? q.rewardExp : 0;
 
@@ -462,13 +516,16 @@ public class ParentSceneManager : MonoBehaviour
     }
 
     [System.Serializable]
-    private class QuestData
+    public class QuestData
     {
         public string questId;
         public string userId;
-        public string title;
+        public string questName; // DBの quest_name カラム用
+        public string title;     // 念のため title も残す
+        public string description;
         public int rewardCoins;
         public int rewardExp;
+        public string timeZone;
     }
 
     [System.Serializable]
