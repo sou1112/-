@@ -50,6 +50,19 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private TMP_Text detailNightLogText;       // NightLogArea > LogText
     [SerializeField] private TMP_Text detailNoteText;           // NoteArea > Text (TMP)
 
+    [Header("API連携用：編集クエスト選択ダイアログ（ParentDailyQuestSelectPanel）")]
+    [SerializeField] private TMP_Text dailySelectHeaderDateText;     // HeaderArea > Text (TMP)
+    [SerializeField] private Transform dailySelectMorningArea;     // QuestSelectArea > MorningLogArea
+    [SerializeField] private Toggle dailySelectMorningToggleTemp;  // MorningLogArea > Toggle（雛形）
+    [SerializeField] private Transform dailySelectAfternoonArea;   // QuestSelectArea > AfternoonLogArea
+    [SerializeField] private Toggle dailySelectAfternoonToggleTemp;// AfternoonLogArea > Toggle（雛形）
+    [SerializeField] private Transform dailySelectNightArea;       // QuestSelectArea > NightLogArea
+    [SerializeField] private Toggle dailySelectNightToggleTemp;    // NightLogArea > Toggle（雛形）
+
+    private System.DateTime selectedEditDate;
+    private string selectedQuestIdForEdit = "";
+    private List<Toggle> spawnedDailyToggles = new List<Toggle>();
+
     // 取得したデータの保持リスト（承認や編集で参照）
     private List<QuestData> cachedQuests = new List<QuestData>();
     private List<QuestLogData> cachedLogs = new List<QuestLogData>();
@@ -66,6 +79,11 @@ public class ParentSceneManager : MonoBehaviour
         if (habitCalendarController != null)
         {
             habitCalendarController.onDateSelected.AddListener(OpenLogDetailForDate);
+        }
+
+        if (editScreenCalendarController != null)
+        {
+            editScreenCalendarController.onDateSelected.AddListener(OpenDailyQuestSelectForDate);
         }
     }
 
@@ -205,10 +223,10 @@ public class ParentSceneManager : MonoBehaviour
         ));
     }
 
-    // ログ一覧を日付ごとに集計して HabitCalendarController へ渡す
+    // ログ一覧とクエスト予定を集計して各カレンダーへ渡す
     private void UpdateCalendarFromLogs()
     {
-        // 0:記録なし, 1:全クリア(★), 2:失敗あり(コラゴン)
+        // 1. ホーム画面用：過去の実行ログ集計（0:記録なし, 1:全クリア(★), 2:失敗あり(コラゴン)）
         var statusMap = new Dictionary<System.DateTime, int>();
         var completedTitles = new Dictionary<System.DateTime, List<string>>();
 
@@ -246,15 +264,38 @@ public class ParentSceneManager : MonoBehaviour
             }
         }
 
-        habitCalendarController.SetLogRecords(statusMap, completedTitles);
-
         if (habitCalendarController != null)
         {
             habitCalendarController.SetLogRecords(statusMap, completedTitles);
         }
+
+        // 2. 編集画面用：朝(1)・昼(2)・夜(4)のスケジュール登録状況をビットマスクで集計
         if (editScreenCalendarController != null)
         {
-            editScreenCalendarController.SetLogRecords(statusMap, completedTitles);
+            var scheduleBitmaskMap = new Dictionary<System.DateTime, int>();
+            System.DateTime startRange = System.DateTime.Today.AddMonths(-6);
+            System.DateTime endRange = System.DateTime.Today.AddMonths(12);
+
+            for (System.DateTime d = startRange; d <= endRange; d = d.AddDays(1))
+            {
+                int mask = 0;
+                foreach (var q in cachedQuests)
+                {
+                    if (!IsQuestScheduledForDate(q, d)) continue;
+
+                    string tz = !string.IsNullOrEmpty(q.doorType) ? q.doorType.ToUpper() : "";
+                    if (tz.Contains("MORNING") || tz.Contains("朝")) mask |= 1;
+                    else if (tz.Contains("AFTERNOON") || tz.Contains("昼")) mask |= 2;
+                    else mask |= 4;
+                }
+
+                if (mask > 0)
+                {
+                    scheduleBitmaskMap[d] = mask;
+                }
+            }
+
+            editScreenCalendarController.SetScheduleBitmasks(scheduleBitmaskMap);
         }
     }
 
@@ -606,6 +647,139 @@ public class ParentSceneManager : MonoBehaviour
         OpenDialog(parentLogDetailPanel);
     }
 
+    // 編集画面のカレンダーで日付タップ時に呼ばれる
+    public void OpenDailyQuestSelectForDate(System.DateTime targetDate)
+    {
+        selectedEditDate = targetDate.Date;
+        selectedQuestIdForEdit = "";
+
+        string[] weekDays = { "日", "月", "火", "水", "木", "金", "土" };
+        string dayOfWeekStr = weekDays[(int)targetDate.DayOfWeek];
+        if (dailySelectHeaderDateText != null)
+        {
+            dailySelectHeaderDateText.text = $"{targetDate.Month}月{targetDate.Day}日({dayOfWeekStr})のクエスト予定";
+        }
+
+        // 前回生成した動的 Toggle を削除
+        foreach (var t in spawnedDailyToggles)
+        {
+            if (t != null) Destroy(t.gameObject);
+        }
+        spawnedDailyToggles.Clear();
+
+        // 雛形 Toggle を非表示化（ダミーの Toggle (1) 等があれば非表示にする）
+        PrepareDailyArea(dailySelectMorningArea, dailySelectMorningToggleTemp, "■【あさの とびら】");
+        PrepareDailyArea(dailySelectAfternoonArea, dailySelectAfternoonToggleTemp, "■【ひるの とびら】");
+        PrepareDailyArea(dailySelectNightArea, dailySelectNightToggleTemp, "■【よるの とびら】");
+
+        // 対象日に該当するクエストを抽出し、朝・昼・夜の各エリアに Toggle を生成
+        foreach (var q in cachedQuests)
+        {
+            if (!IsQuestScheduledForDate(q, targetDate.Date)) continue;
+
+            string tz = !string.IsNullOrEmpty(q.doorType) ? q.doorType.ToUpper() : "";
+            if (tz.Contains("MORNING") || tz.Contains("朝"))
+            {
+                AddDailyQuestToggle(dailySelectMorningArea, dailySelectMorningToggleTemp, q);
+            }
+            else if (tz.Contains("AFTERNOON") || tz.Contains("昼"))
+            {
+                AddDailyQuestToggle(dailySelectAfternoonArea, dailySelectAfternoonToggleTemp, q);
+            }
+            else
+            {
+                AddDailyQuestToggle(dailySelectNightArea, dailySelectNightToggleTemp, q);
+            }
+        }
+
+        OpenDialog(parentDailyQuestSelectPanel);
+    }
+
+    private void PrepareDailyArea(Transform area, Toggle template, string doorTitle)
+    {
+        if (area == null) return;
+        Transform doorTextTrans = area.Find("DoorNameText");
+        if (doorTextTrans != null)
+        {
+            TMP_Text t = doorTextTrans.GetComponent<TMP_Text>();
+            if (t != null) t.text = doorTitle;
+        }
+        foreach (Transform child in area)
+        {
+            Toggle tog = child.GetComponent<Toggle>();
+            if (tog != null) tog.gameObject.SetActive(false);
+        }
+    }
+
+    private void AddDailyQuestToggle(Transform area, Toggle template, QuestData q)
+    {
+        if (area == null || template == null) return;
+
+        Toggle newToggle = Instantiate(template, area);
+        newToggle.gameObject.SetActive(true);
+        newToggle.isOn = false;
+
+        // HorizontalBar の手前に配置してレイアウト順を保つ
+        Transform bar = area.Find("HorizontalBar");
+        if (bar != null)
+        {
+            newToggle.transform.SetSiblingIndex(bar.GetSiblingIndex());
+        }
+
+        TMP_Text label = newToggle.GetComponentInChildren<TMP_Text>();
+        if (label != null)
+        {
+            label.text = GetQuestTitleById(q.questId);
+        }
+
+        string questId = q.questId;
+        newToggle.onValueChanged.RemoveAllListeners();
+        newToggle.onValueChanged.AddListener((isOn) =>
+        {
+            if (isOn)
+            {
+                selectedQuestIdForEdit = questId;
+                // 他のチェックボックスをオフにして単一選択にする
+                foreach (var other in spawnedDailyToggles)
+                {
+                    if (other != null && other != newToggle) other.isOn = false;
+                }
+            }
+            else if (selectedQuestIdForEdit == questId)
+            {
+                selectedQuestIdForEdit = "";
+            }
+        });
+
+        spawnedDailyToggles.Add(newToggle);
+    }
+
+    // クエストの startDate / endDate / repeatRule から対象日に予定があるか判定
+    private bool IsQuestScheduledForDate(QuestData q, System.DateTime date)
+    {
+        if (System.DateTime.TryParse(q.startDate, out System.DateTime start))
+        {
+            if (date < start.Date) return false;
+        }
+        if (System.DateTime.TryParse(q.endDate, out System.DateTime end))
+        {
+            if (date > end.Date) return false;
+        }
+
+        string rule = string.IsNullOrEmpty(q.repeatRule) ? "DAILY" : q.repeatRule.ToUpper();
+        if (rule == "DAILY" || rule == "毎日") return true;
+        if (rule == "NONE" || rule == "なし")
+        {
+            return System.DateTime.TryParse(q.startDate, out System.DateTime s) && s.Date == date;
+        }
+
+        // 曜日指定（例: "MON,WED,FRI" や "月,水,金"）が含まれる場合
+        string[] enDays = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+        string[] jpDays = { "日", "月", "火", "水", "木", "金", "土" };
+        int dow = (int)date.DayOfWeek;
+        return rule.Contains(enDays[dow]) || rule.Contains(jpDays[dow]);
+    }
+
     // ==========================================
     // JSON 変換用データクラス
     // ==========================================
@@ -620,14 +794,16 @@ public class ParentSceneManager : MonoBehaviour
     {
         public string questId;
         public string userId;
-        public string questName; // DBの quest_name カラム用
-        public string title;     // 念のため title も残す
+        public string questName;
+        public string title;
         public string description;
         public int rewardCoins;
         public int rewardExp;
         public string timeZone;
-        // QuestData に追加
         public string doorType;
+        public string repeatRule; // ← 追加
+        public string startDate;  // ← 追加
+        public string endDate;    // ← 追加
     }
 
     [System.Serializable]

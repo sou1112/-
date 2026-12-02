@@ -31,6 +31,16 @@ public class HabitCalendarController : MonoBehaviour
     [SerializeField] private Color selectedBackgroundColor = new Color(0.82f, 0.92f, 1f, 1f);
     [SerializeField] private Color normalBackgroundColor = new Color(0.96f, 0.95f, 0.9f, 1f);
 
+    [Header("編集画面用：朝・昼・夜スケジュール3色ドット表示")]
+    [SerializeField] private bool useScheduleDotMode = false; // 編集画面のカレンダーだけ true にする
+    [SerializeField] private Sprite dotSprite;               // Unity標準の「Knob」を指定
+    [SerializeField] private Color morningDotColor = new Color(1.0f, 0.75f, 0.1f, 1f);  // 朝：オレンジ黄
+    [SerializeField] private Color afternoonDotColor = new Color(0.2f, 0.78f, 0.35f, 1f); // 昼：グリーン
+    [SerializeField] private Color nightDotColor = new Color(0.25f, 0.55f, 0.95f, 1f);    // 夜：ブルー
+
+    // 日付ごとの時間帯ビットフラグ（1:朝, 2:昼, 4:夜 の合計値 0〜7）
+    private Dictionary<DateTime, int> dailyScheduleBitmask = new Dictionary<DateTime, int>();
+
     public UnityEvent<DateTime> onDateSelected;
 
     // 日付ごとの結果状態（0:記録なし, 1:全クリア(★), 2:失敗あり(コラゴン)）
@@ -75,6 +85,15 @@ public class HabitCalendarController : MonoBehaviour
         UpdateCalendar();
     }
 
+    /// <summary>
+    /// 編集画面用：日付ごとの朝(1)・昼(2)・夜(4)ビットマスクを受け取ってカレンダーを更新する
+    /// </summary>
+    public void SetScheduleBitmasks(Dictionary<DateTime, int> bitmaskMap)
+    {
+        dailyScheduleBitmask = bitmaskMap ?? new Dictionary<DateTime, int>();
+        UpdateCalendar();
+    }
+
     public void UpdateCalendar()
     {
         monthTitleText.text = $"{currentDisplayMonth.Year}年{currentDisplayMonth.Month}月";
@@ -109,28 +128,39 @@ public class HabitCalendarController : MonoBehaviour
                 else cellBg.color = normalBackgroundColor;
             }
 
-            // マス右下にスタンプ用 Image を自動生成または取得して表示切り替え
             Image stampImg = GetOrCreateStampImage(cellTransform);
-            if (isCurrentMonth && dailyStatusMap.TryGetValue(cellDate.Date, out int status))
+
+            if (useScheduleDotMode)
             {
-                if (status == 2 && coragonSprite != null)
+                // 編集画面モード：スタンプは非表示にし、朝・昼・夜の3色ドットを表示
+                stampImg.enabled = false;
+                int mask = (isCurrentMonth && dailyScheduleBitmask.TryGetValue(cellDate.Date, out int m)) ? m : 0;
+                UpdateScheduleDotsOnCell(cellTransform, mask);
+            }
+            else
+            {
+                // ホーム画面モード：従来の★・コラゴンスタンプを表示
+                if (isCurrentMonth && dailyStatusMap.TryGetValue(cellDate.Date, out int status))
                 {
-                    stampImg.sprite = coragonSprite;
-                    stampImg.enabled = true;
-                }
-                else if (status == 1 && starSprite != null)
-                {
-                    stampImg.sprite = starSprite;
-                    stampImg.enabled = true;
+                    if (status == 2 && coragonSprite != null)
+                    {
+                        stampImg.sprite = coragonSprite;
+                        stampImg.enabled = true;
+                    }
+                    else if (status == 1 && starSprite != null)
+                    {
+                        stampImg.sprite = starSprite;
+                        stampImg.enabled = true;
+                    }
+                    else
+                    {
+                        stampImg.enabled = false;
+                    }
                 }
                 else
                 {
                     stampImg.enabled = false;
                 }
-            }
-            else
-            {
-                stampImg.enabled = false;
             }
 
             Button cellButton = cellTransform.GetComponent<Button>();
@@ -237,5 +267,58 @@ public class HabitCalendarController : MonoBehaviour
 
         if (currentStreakText != null) currentStreakText.text = $"現在の★連続記録：{currentStreak}日";
         if (maxStreakText != null) maxStreakText.text = $"最高★連続記録：{maxStreak}日";
+    }
+
+    private void UpdateScheduleDotsOnCell(Transform cellTransform, int mask)
+    {
+        Transform container = cellTransform.Find("ScheduleDotContainer");
+        if (container == null)
+        {
+            GameObject go = new GameObject("ScheduleDotContainer", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            go.transform.SetParent(cellTransform, false);
+
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.1f, 0.08f);
+            rect.anchorMax = new Vector2(0.9f, 0.32f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            HorizontalLayoutGroup hlg = go.GetComponent<HorizontalLayoutGroup>();
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.spacing = 6f;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            CreateDotImage(go.transform, "MorningDot", morningDotColor);
+            CreateDotImage(go.transform, "AfternoonDot", afternoonDotColor);
+            CreateDotImage(go.transform, "NightDot", nightDotColor);
+
+            container = go.transform;
+        }
+
+        // ビットマスク（1:朝, 2:昼, 4:夜）に応じてドットの表示/非表示を切り替え
+        Transform mDot = container.Find("MorningDot");
+        Transform aDot = container.Find("AfternoonDot");
+        Transform nDot = container.Find("NightDot");
+
+        if (mDot != null) mDot.gameObject.SetActive((mask & 1) != 0);
+        if (aDot != null) aDot.gameObject.SetActive((mask & 2) != 0);
+        if (nDot != null) nDot.gameObject.SetActive((mask & 4) != 0);
+    }
+
+    private void CreateDotImage(Transform parent, string dotName, Color dotColor)
+    {
+        GameObject dotGo = new GameObject(dotName, typeof(RectTransform), typeof(Image));
+        dotGo.transform.SetParent(parent, false);
+
+        RectTransform r = dotGo.GetComponent<RectTransform>();
+        r.sizeDelta = new Vector2(18f, 18f);
+
+        Image img = dotGo.GetComponent<Image>();
+        img.sprite = dotSprite;
+        img.color = dotColor;
+        img.raycastTarget = false;
     }
 }
