@@ -65,6 +65,7 @@ public class ParentSceneManager : MonoBehaviour
 
     // 取得したデータの保持リスト（承認や編集で参照）
     private List<QuestData> cachedQuests = new List<QuestData>();
+    private List<QuestData> cachedScheduledQuests = new List<QuestData>(); // ← 追加
     private List<QuestLogData> cachedLogs = new List<QuestLogData>();
     private string selectedLogIdForApproval = "";
 
@@ -131,7 +132,7 @@ public class ParentSceneManager : MonoBehaviour
         return string.IsNullOrEmpty(UserSession.UserId) ? "U001" : UserSession.UserId;
     }
 
-    // クエスト一覧 ➔ ログ一覧の順で取得
+    // クエスト一覧 ➔ スケジュール一覧 ➔ ログ一覧の順で取得
     public void FetchQuestsAndLogs()
     {
         string userId = GetCurrentUserId();
@@ -144,13 +145,34 @@ public class ParentSceneManager : MonoBehaviour
                 Debug.Log($"[保護者] クエスト一覧取得成功: {cachedQuests.Count}件");
                 UpdateQuestSummaryText();
 
-                // クエスト名辞書が揃ってからログ一覧を取得
-                FetchLogs();
+                // 続けて編集画面用のスケジュール一覧を取得
+                FetchScheduledQuests(() => FetchLogs());
             },
             onError: (err) =>
             {
                 Debug.LogError($"[保護者] クエスト取得エラー: {err}");
-                FetchLogs();
+                FetchScheduledQuests(() => FetchLogs());
+            }
+        ));
+    }
+
+    // 編集画面用：スケジュール一覧を取得（GET /api/quests/scheduled?userId=...）
+    public void FetchScheduledQuests(System.Action onComplete = null)
+    {
+        string userId = GetCurrentUserId();
+        StartCoroutine(ApiClient.Instance.GetRequest(
+            $"/quests/scheduled?userId={userId}",
+            onSuccess: (json) =>
+            {
+                QuestListResponse res = JsonUtility.FromJson<QuestListResponse>(json);
+                cachedScheduledQuests = res != null && res.items != null ? res.items : new List<QuestData>();
+                Debug.Log($"[保護者] スケジュール一覧取得成功: {cachedScheduledQuests.Count}件");
+                onComplete?.Invoke();
+            },
+            onError: (err) =>
+            {
+                Debug.LogError($"[保護者] スケジュール取得エラー: {err}");
+                onComplete?.Invoke();
             }
         ));
     }
@@ -160,7 +182,7 @@ public class ParentSceneManager : MonoBehaviour
     {
         string userId = GetCurrentUserId();
         StartCoroutine(ApiClient.Instance.GetRequest(
-            $"/quests?userId={userId}",
+            $"/quests/scheduled?userId={userId}",
             onSuccess: (json) =>
             {
                 QuestListResponse res = JsonUtility.FromJson<QuestListResponse>(json);
@@ -279,7 +301,7 @@ public class ParentSceneManager : MonoBehaviour
             for (System.DateTime d = startRange; d <= endRange; d = d.AddDays(1))
             {
                 int mask = 0;
-                foreach (var q in cachedQuests)
+                foreach (var q in cachedScheduledQuests)
                 {
                     if (!IsQuestScheduledForDate(q, d)) continue;
 
@@ -667,13 +689,13 @@ public class ParentSceneManager : MonoBehaviour
         }
         spawnedDailyToggles.Clear();
 
-        // 雛形 Toggle を非表示化（ダミーの Toggle (1) 等があれば非表示にする）
+        // 雛形 Toggle をすべて非表示化
         PrepareDailyArea(dailySelectMorningArea, dailySelectMorningToggleTemp, "■【あさの とびら】");
         PrepareDailyArea(dailySelectAfternoonArea, dailySelectAfternoonToggleTemp, "■【ひるの とびら】");
         PrepareDailyArea(dailySelectNightArea, dailySelectNightToggleTemp, "■【よるの とびら】");
 
-        // 対象日に該当するクエストを抽出し、朝・昼・夜の各エリアに Toggle を生成
-        foreach (var q in cachedQuests)
+        // 対象日に該当するスケジュールを抽出し、朝・昼・夜の各エリアに Toggle を生成
+        foreach (var q in cachedScheduledQuests)
         {
             if (!IsQuestScheduledForDate(q, targetDate.Date)) continue;
 
@@ -726,10 +748,19 @@ public class ParentSceneManager : MonoBehaviour
             newToggle.transform.SetSiblingIndex(bar.GetSiblingIndex());
         }
 
-        TMP_Text label = newToggle.GetComponentInChildren<TMP_Text>();
-        if (label != null)
+        // タイトル取得（APIの questName を最優先し、空ならマスターから引く）
+        string title = !string.IsNullOrEmpty(q.questName) ? q.questName : GetQuestTitleById(q.questId);
+
+        // Toggle 配下の全テキストコンポーネント（非アクティブ含む）を探して確実に書き換える
+        TMP_Text[] labels = newToggle.GetComponentsInChildren<TMP_Text>(true);
+        foreach (var lbl in labels)
         {
-            label.text = GetQuestTitleById(q.questId);
+            lbl.text = title;
+        }
+        Text[] legacyLabels = newToggle.GetComponentsInChildren<Text>(true);
+        foreach (var lbl in legacyLabels)
+        {
+            lbl.text = title;
         }
 
         string questId = q.questId;
@@ -739,7 +770,6 @@ public class ParentSceneManager : MonoBehaviour
             if (isOn)
             {
                 selectedQuestIdForEdit = questId;
-                // 他のチェックボックスをオフにして単一選択にする
                 foreach (var other in spawnedDailyToggles)
                 {
                     if (other != null && other != newToggle) other.isOn = false;

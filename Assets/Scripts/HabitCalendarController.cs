@@ -96,6 +96,12 @@ public class HabitCalendarController : MonoBehaviour
 
     public void UpdateCalendar()
     {
+        if (currentDisplayMonth.Year <= 1)
+        {
+            currentDisplayMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            selectedDate = DateTime.Today;
+        }
+
         monthTitleText.text = $"{currentDisplayMonth.Year}年{currentDisplayMonth.Month}月";
 
         DateTime firstDayOfMonth = new DateTime(currentDisplayMonth.Year, currentDisplayMonth.Month, 1);
