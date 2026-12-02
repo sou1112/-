@@ -39,6 +39,16 @@ public class ParentSceneManager : MonoBehaviour
     [Header("API連携用：習慣カレンダー")]
     [SerializeField] private HabitCalendarController habitCalendarController;
 
+    [Header("API連携用：日付別詳細記録パネル（ParentLogDetailPanel）")]
+    [SerializeField] private TMP_Text detailHeaderDateText;     // HeaderArea > Text (TMP)
+    [SerializeField] private TMP_Text detailMorningDoorText;    // MorningLogArea > DoorNameText
+    [SerializeField] private TMP_Text detailMorningLogText;     // MorningLogArea > LogText
+    [SerializeField] private TMP_Text detailAfternoonDoorText;  // AfternoonLogArea > DoorNameText
+    [SerializeField] private TMP_Text detailAfternoonLogText;   // AfternoonLogArea > LogText
+    [SerializeField] private TMP_Text detailNightDoorText;      // NightLogArea > DoorNameText
+    [SerializeField] private TMP_Text detailNightLogText;       // NightLogArea > LogText
+    [SerializeField] private TMP_Text detailNoteText;           // NoteArea > Text (TMP)
+
     // 取得したデータの保持リスト（承認や編集で参照）
     private List<QuestData> cachedQuests = new List<QuestData>();
     private List<QuestLogData> cachedLogs = new List<QuestLogData>();
@@ -51,6 +61,11 @@ public class ParentSceneManager : MonoBehaviour
 
         // 先にクエスト一覧を取得し、完了後にログ一覧を取得（questId→タイトル変換のため）
         FetchQuestsAndLogs();
+
+        if (habitCalendarController != null)
+        {
+            habitCalendarController.onDateSelected.AddListener(OpenLogDetailForDate);
+        }
     }
 
     // パネル切り替え用（他を全部隠して指定した1枚だけ出す）
@@ -506,6 +521,83 @@ public class ParentSceneManager : MonoBehaviour
         ));
     }
 
+    // カレンダーの日付タップ時に呼ばれ、その日の詳細記録ダイアログを開く
+    public void OpenLogDetailForDate(System.DateTime targetDate)
+    {
+        // 曜日（日〜土）付きのヘッダー文字列を作成（絵文字を使わず文字化け防止）
+        string[] weekDays = { "日", "月", "火", "水", "木", "金", "土" };
+        string dayOfWeekStr = weekDays[(int)targetDate.DayOfWeek];
+        if (detailHeaderDateText != null)
+        {
+            detailHeaderDateText.text = $"{targetDate.Month}月{targetDate.Day}日({dayOfWeekStr})の記録";
+        }
+
+        // とびら見出しの文字化け防止（■ や ◆ などフォントに含まれる記号を使用）
+        if (detailMorningDoorText != null) detailMorningDoorText.text = "■【あさの とびら】";
+        if (detailAfternoonDoorText != null) detailAfternoonDoorText.text = "■【ひるの とびら】";
+        if (detailNightDoorText != null) detailNightDoorText.text = "■【よるの とびら】";
+
+        List<string> morningLines = new List<string>();
+        List<string> afternoonLines = new List<string>();
+        List<string> nightLines = new List<string>();
+
+        foreach (var log in cachedLogs)
+        {
+            if (string.IsNullOrEmpty(log.executedAt)) continue;
+            if (!System.DateTime.TryParse(log.executedAt, out System.DateTime dt)) continue;
+            if (dt.Date != targetDate.Date) continue;
+
+            string questTitle = GetQuestTitleById(log.questId);
+            bool isFailed = string.Equals(log.result, "FAILED", System.StringComparison.OrdinalIgnoreCase);
+            string statusLabel = isFailed ? "[失敗]" : "[完了]";
+            string timeStr = dt.ToString("HH:mm");
+            string line = $"・{timeStr} {questTitle}{statusLabel} (所要時間:{log.durationMinutes}分)";
+
+            // クエストの doorType（quest_schedules）または timeZone から朝・昼・夜に振り分け
+            QuestData q = cachedQuests.Find(item => item.questId == log.questId);
+            string tz = "";
+            if (q != null)
+            {
+                if (!string.IsNullOrEmpty(q.doorType)) tz = q.doorType.ToUpper();
+                else if (!string.IsNullOrEmpty(q.timeZone)) tz = q.timeZone.ToUpper();
+            }
+
+            if (tz.Contains("MORNING") || tz.Contains("朝"))
+            {
+                morningLines.Add(line);
+            }
+            else if (tz.Contains("AFTERNOON") || tz.Contains("昼"))
+            {
+                afternoonLines.Add(line);
+            }
+            else if (tz.Contains("NIGHT") || tz.Contains("夜"))
+            {
+                nightLines.Add(line);
+            }
+            else
+            {
+                // doorType / timeZone 未設定時は実行時刻で自動振り分け
+                if (dt.Hour < 12) morningLines.Add(line);
+                else if (dt.Hour < 18) afternoonLines.Add(line);
+                else nightLines.Add(line);
+            }
+        }
+
+        if (detailMorningLogText != null)
+            detailMorningLogText.text = morningLines.Count > 0 ? string.Join("\n", morningLines) : "・記録なし";
+
+        if (detailAfternoonLogText != null)
+            detailAfternoonLogText.text = afternoonLines.Count > 0 ? string.Join("\n", afternoonLines) : "・記録なし";
+
+        if (detailNightLogText != null)
+            detailNightLogText.text = nightLines.Count > 0 ? string.Join("\n", nightLines) : "・記録なし";
+
+        if (detailNoteText != null)
+            detailNoteText.text = "この日のメモ：";
+
+        OpenDialog(parentLogDetailPanel);
+    }
+
     // ==========================================
     // JSON 変換用データクラス
     // ==========================================
@@ -526,6 +618,8 @@ public class ParentSceneManager : MonoBehaviour
         public int rewardCoins;
         public int rewardExp;
         public string timeZone;
+        // QuestData に追加
+        public string doorType;
     }
 
     [System.Serializable]

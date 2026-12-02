@@ -181,6 +181,14 @@ MonoBehaviour:
   approveDateText: {fileID: 1267108690}
   approveLogText: {fileID: 690772981}
   habitCalendarController: {fileID: 789593254}
+  detailHeaderDateText: {fileID: 1874743278}
+  detailMorningDoorText: {fileID: 272601505}
+  detailMorningLogText: {fileID: 1257816487}
+  detailAfternoonDoorText: {fileID: 395332038}
+  detailAfternoonLogText: {fileID: 586712527}
+  detailNightDoorText: {fileID: 766713301}
+  detailNightLogText: {fileID: 774979620}
+  detailNoteText: {fileID: 108112934}
 --- !u!1 &6857676
 GameObject:
   m_ObjectHideFlags: 0
@@ -2088,10 +2096,10 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 3962199}
         m_TargetAssemblyTypeName: ParentSceneManager, Assembly-CSharp
-        m_MethodName: ShowPanel
+        m_MethodName: CloseDialog
         m_Mode: 2
         m_Arguments:
-          m_ObjectArgument: {fileID: 789593250}
+          m_ObjectArgument: {fileID: 724581441}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.GameObject, UnityEngine
           m_IntArgument: 0
           m_FloatArgument: 0
