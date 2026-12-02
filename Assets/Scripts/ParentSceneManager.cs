@@ -38,6 +38,7 @@ public class ParentSceneManager : MonoBehaviour
 
     [Header("API連携用：習慣カレンダー")]
     [SerializeField] private HabitCalendarController habitCalendarController;
+    [SerializeField] private HabitCalendarController editScreenCalendarController; // ← この1行を追加
 
     [Header("API連携用：日付別詳細記録パネル（ParentLogDetailPanel）")]
     [SerializeField] private TMP_Text detailHeaderDateText;     // HeaderArea > Text (TMP)
@@ -207,8 +208,6 @@ public class ParentSceneManager : MonoBehaviour
     // ログ一覧を日付ごとに集計して HabitCalendarController へ渡す
     private void UpdateCalendarFromLogs()
     {
-        if (habitCalendarController == null) return;
-
         // 0:記録なし, 1:全クリア(★), 2:失敗あり(コラゴン)
         var statusMap = new Dictionary<System.DateTime, int>();
         var completedTitles = new Dictionary<System.DateTime, List<string>>();
@@ -248,6 +247,15 @@ public class ParentSceneManager : MonoBehaviour
         }
 
         habitCalendarController.SetLogRecords(statusMap, completedTitles);
+
+        if (habitCalendarController != null)
+        {
+            habitCalendarController.SetLogRecords(statusMap, completedTitles);
+        }
+        if (editScreenCalendarController != null)
+        {
+            editScreenCalendarController.SetLogRecords(statusMap, completedTitles);
+        }
     }
 
     // QuestLogPanel 内に LogArea プレハブを動的生成して縦に並べる

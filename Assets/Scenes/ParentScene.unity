@@ -181,6 +181,7 @@ MonoBehaviour:
   approveDateText: {fileID: 1267108690}
   approveLogText: {fileID: 690772981}
   habitCalendarController: {fileID: 789593254}
+  editScreenCalendarController: {fileID: 1203878743}
   detailHeaderDateText: {fileID: 1874743278}
   detailMorningDoorText: {fileID: 272601505}
   detailMorningLogText: {fileID: 1257816487}
@@ -31077,6 +31078,7 @@ GameObject:
   - component: {fileID: 1203878740}
   - component: {fileID: 1203878742}
   - component: {fileID: 1203878741}
+  - component: {fileID: 1203878743}
   m_Layer: 5
   m_Name: CalenderPanel
   m_TagString: Untagged
@@ -31143,6 +31145,35 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1203878739}
   m_CullTransparentMesh: 1
+--- !u!114 &1203878743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1203878739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b6068bb8b3887b4cb2efc2239c6069c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HabitCalendarController
+  monthTitleText: {fileID: 1645993991}
+  prevMonthButton: {fileID: 1614496697}
+  nextMonthButton: {fileID: 2059478115}
+  calendarGridParent: {fileID: 261550095}
+  starSprite: {fileID: 5574877009180572328, guid: 7dd5ac6c20e3489458412ebd3ec9c135, type: 3}
+  coragonSprite: {fileID: -8775544128089877722, guid: b061df6be6bce804d9c05e05df150a5c, type: 3}
+  currentStreakText: {fileID: 0}
+  maxStreakText: {fileID: 0}
+  completedTasksText: {fileID: 0}
+  currentMonthTextColor: {r: 0, g: 0, b: 0, a: 1}
+  otherMonthTextColor: {r: 0.6, g: 0.6, b: 0.6, a: 1}
+  todayBackgroundColor: {r: 1, g: 0.95, b: 0.7, a: 1}
+  selectedBackgroundColor: {r: 0.82, g: 0.92, b: 1, a: 1}
+  normalBackgroundColor: {r: 0.96, g: 0.95, b: 0.9, a: 1}
+  onDateSelected:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1204004945
 GameObject:
   m_ObjectHideFlags: 0
@@ -36179,8 +36210,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
-  m_fontColor: {r: 1, g: 1, b: 1, a: 1}
+    rgba: 4278190080
+  m_fontColor: {r: 0, g: 0, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -40011,7 +40042,7 @@ RectTransform:
   m_Father: {fileID: 1366291259}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0.525}
-  m_AnchorMax: {x: 1, y: 1}
+  m_AnchorMax: {x: 1, y: 0.99999994}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 20, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
