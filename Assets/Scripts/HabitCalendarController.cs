@@ -62,13 +62,16 @@ public class HabitCalendarController : MonoBehaviour
     /// <summary>
     /// ParentSceneManager からログ取得・承認・却下後に呼び出してカレンダーを更新する
     /// </summary>
+    /// <summary>
+    /// ParentSceneManager からログ取得・承認・却下後に呼び出してカレンダーを更新する
+    /// </summary>
     public void SetLogRecords(Dictionary<DateTime, int> statusMap, Dictionary<DateTime, List<string>> completedTitles)
     {
         dailyStatusMap = statusMap ?? new Dictionary<DateTime, int>();
         dailyCompletedTitles = completedTitles ?? new Dictionary<DateTime, List<string>>();
 
         UpdateStreakTexts();
-        UpdateCompletedTasksDisplay(selectedDate);
+        UpdateCompletedTasksDisplay(DateTime.Today); // 下部は常に「今日」の完了タスクを表示
         UpdateCalendar();
     }
 
@@ -171,15 +174,13 @@ public class HabitCalendarController : MonoBehaviour
         selectedDate = clickedDate.Date;
         Debug.Log($"選択された日付: {selectedDate:yyyy/MM/dd}");
 
-        // 別の月のマスをタップしたらその月に移動
         if (clickedDate.Month != currentDisplayMonth.Month || clickedDate.Year != currentDisplayMonth.Year)
         {
             currentDisplayMonth = new DateTime(clickedDate.Year, clickedDate.Month, 1);
         }
 
-        UpdateCompletedTasksDisplay(selectedDate);
         UpdateCalendar();
-        onDateSelected?.Invoke(selectedDate);
+        onDateSelected?.Invoke(selectedDate); // ParentLogDetailPanel を開くイベントを発火
     }
 
     // 選択された日の「完了したタスク」を右下に表示
