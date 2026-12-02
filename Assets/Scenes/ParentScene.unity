@@ -190,6 +190,13 @@ MonoBehaviour:
   detailNightDoorText: {fileID: 766713301}
   detailNightLogText: {fileID: 774979620}
   detailNoteText: {fileID: 108112934}
+  dailySelectHeaderDateText: {fileID: 2090960170}
+  dailySelectMorningArea: {fileID: 135167937}
+  dailySelectMorningToggleTemp: {fileID: 1747293123}
+  dailySelectAfternoonArea: {fileID: 724947798}
+  dailySelectAfternoonToggleTemp: {fileID: 2035751492}
+  dailySelectNightArea: {fileID: 1583952939}
+  dailySelectNightToggleTemp: {fileID: 1461096733}
 --- !u!1 &6857676
 GameObject:
   m_ObjectHideFlags: 0
@@ -17398,10 +17405,10 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 3962199}
         m_TargetAssemblyTypeName: ParentSceneManager, Assembly-CSharp
-        m_MethodName: ShowPanel
+        m_MethodName: CloseDialog
         m_Mode: 2
         m_Arguments:
-          m_ObjectArgument: {fileID: 789593250}
+          m_ObjectArgument: {fileID: 626742006}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.GameObject, UnityEngine
           m_IntArgument: 0
           m_FloatArgument: 0
@@ -21057,6 +21064,11 @@ MonoBehaviour:
   todayBackgroundColor: {r: 1, g: 0.95, b: 0.7, a: 1}
   selectedBackgroundColor: {r: 0.82, g: 0.92, b: 1, a: 1}
   normalBackgroundColor: {r: 0.96, g: 0.95, b: 0.9, a: 1}
+  useScheduleDotMode: 0
+  dotSprite: {fileID: 0}
+  morningDotColor: {r: 1, g: 0.75, b: 0.1, a: 1}
+  afternoonDotColor: {r: 0.2, g: 0.78, b: 0.35, a: 1}
+  nightDotColor: {r: 0.25, g: 0.55, b: 0.95, a: 1}
   onDateSelected:
     m_PersistentCalls:
       m_Calls: []
@@ -31171,6 +31183,11 @@ MonoBehaviour:
   todayBackgroundColor: {r: 1, g: 0.95, b: 0.7, a: 1}
   selectedBackgroundColor: {r: 0.82, g: 0.92, b: 1, a: 1}
   normalBackgroundColor: {r: 0.96, g: 0.95, b: 0.9, a: 1}
+  useScheduleDotMode: 1
+  dotSprite: {fileID: 10913, guid: 0000000000000000f000000000000000, type: 0}
+  morningDotColor: {r: 1, g: 0.75, b: 0.1, a: 1}
+  afternoonDotColor: {r: 0.2, g: 0.78, b: 0.35, a: 1}
+  nightDotColor: {r: 0.7294118, g: 0.3333333, b: 0.8274511, a: 1}
   onDateSelected:
     m_PersistentCalls:
       m_Calls: []
@@ -46929,6 +46946,11 @@ MonoBehaviour:
   todayBackgroundColor: {r: 1, g: 0.95, b: 0.7, a: 1}
   selectedBackgroundColor: {r: 0.82, g: 0.92, b: 1, a: 1}
   normalBackgroundColor: {r: 0.96, g: 0.95, b: 0.9, a: 1}
+  useScheduleDotMode: 0
+  dotSprite: {fileID: 0}
+  morningDotColor: {r: 1, g: 0.75, b: 0.1, a: 1}
+  afternoonDotColor: {r: 0.2, g: 0.78, b: 0.35, a: 1}
+  nightDotColor: {r: 0.25, g: 0.55, b: 0.95, a: 1}
   onDateSelected:
     m_PersistentCalls:
       m_Calls: []
