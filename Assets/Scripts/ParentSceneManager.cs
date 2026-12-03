@@ -24,10 +24,26 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private TMP_Text unapprovedLogText;      // 未承認ログ一覧をテキスト表示する場合
 
     [Header("API連携用：クエスト新規作成・編集入力UI")]
-    [SerializeField] private TMP_InputField questTitleInput;
-    [SerializeField] private TMP_InputField rewardCoinsInput;
-    [SerializeField] private TMP_InputField rewardExpInput;
+    [SerializeField] private TMP_Text editAreaTitleText;          // AreaTitleText（「クエスト新規作成」/「既存クエスト編集」）
+    [SerializeField] private TMP_InputField questTitleInput;      // QuestNameInput
+    [SerializeField] private TMP_InputField questDescriptionInput;// QuestDescriptionInput (1)
+    [SerializeField] private TMP_InputField timeLimitInput;       // TimeLimitInput
+    [SerializeField] private TMP_Dropdown repeatDropdown;         // RepeatDropDown
+    [SerializeField] private TMP_InputField startDateInput;       // StartDateInput
+    [SerializeField] private TMP_InputField endDateInput;         // EndDateInput
+    [SerializeField] private TMP_Dropdown questTypeDropdown;      // QuestTypeDropdown（朝・昼・夜）
+    [SerializeField] private TMP_Dropdown illustDropdown;         // IllustDropDown
+    [SerializeField] private TMP_Dropdown colorDropdown;          // ColorDropDown
+    [SerializeField] private TMP_InputField rewardCoinsInput;     // GetCoinInput
+    [SerializeField] private TMP_InputField rewardExpInput;       // GetExpInput
+    [SerializeField] private TMP_InputField extraRewardInput;     // ExtraRewardInput
+    [SerializeField] private TMP_Dropdown notificationDropdown;   // NotificationDropDown
+    [SerializeField] private Toggle emergencyFlagToggle;          // EmergencyFlagToggle
+    [SerializeField] private Button leftActionButton;             // DeleteButton（「キャンセル」/「削除」）
+    [SerializeField] private Button rightActionButton;            // CompleteButton（「作成」/「更新」）
     [SerializeField] private TMP_Text saveFeedbackText;
+
+    private string editingScheduleId = ""; // 空なら新規作成モード、値が入っていれば既存編集モード
 
     // ==========================================
     // フィールド欄に追加
@@ -787,27 +803,192 @@ public class ParentSceneManager : MonoBehaviour
     // クエストの startDate / endDate / repeatRule から対象日に予定があるか判定
     private bool IsQuestScheduledForDate(QuestData q, System.DateTime date)
     {
-        if (System.DateTime.TryParse(q.startDate, out System.DateTime start))
-        {
-            if (date < start.Date) return false;
-        }
+        bool hasStart = System.DateTime.TryParse(q.startDate, out System.DateTime start);
+        if (hasStart && date < start.Date) return false;
+
         if (System.DateTime.TryParse(q.endDate, out System.DateTime end))
         {
             if (date > end.Date) return false;
         }
 
-        string rule = string.IsNullOrEmpty(q.repeatRule) ? "DAILY" : q.repeatRule.ToUpper();
-        if (rule == "DAILY" || rule == "毎日") return true;
-        if (rule == "NONE" || rule == "なし")
+        string rule = string.IsNullOrEmpty(q.repeatRule) ? "DAILY" : q.repeatRule.Trim().ToUpper();
+
+        // 1. 毎日
+        if (rule == "DAILY" || rule == "毎日")
         {
-            return System.DateTime.TryParse(q.startDate, out System.DateTime s) && s.Date == date;
+            return true;
         }
 
-        // 曜日指定（例: "MON,WED,FRI" や "月,水,金"）が含まれる場合
+        // 2. なし（開始日当日のみ）
+        if (rule == "NONE" || rule == "なし")
+        {
+            return hasStart && s_IsSameDate(start, date);
+        }
+
+        // 3. 毎週（開始日と同じ曜日）
+        if (rule == "WEEKLY" || rule == "毎週")
+        {
+            return hasStart && start.DayOfWeek == date.DayOfWeek;
+        }
+
+        // 4. 毎月（開始日と同じ日付）
+        if (rule == "MONTHLY" || rule == "毎月")
+        {
+            return hasStart && start.Day == date.Day;
+        }
+
+        // 5. 毎年（開始日と同じ月日）
+        if (rule == "YEARLY" || rule == "毎年")
+        {
+            return hasStart && start.Month == date.Month && start.Day == date.Day;
+        }
+
+        // 6. 既存の曜日指定（例: "MON,WED,FRI" や "月,水,金"）
         string[] enDays = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
         string[] jpDays = { "日", "月", "火", "水", "木", "金", "土" };
         int dow = (int)date.DayOfWeek;
         return rule.Contains(enDays[dow]) || rule.Contains(jpDays[dow]);
+    }
+
+    private bool s_IsSameDate(System.DateTime a, System.DateTime b)
+    {
+        return a.Year == b.Year && a.Month == b.Month && a.Day == b.Day;
+    }
+
+    // UnityのButton.onClick用（引数なし）
+    public void SetQuestFormCreateMode()
+    {
+        SetQuestFormCreateMode(null);
+    }
+
+    // 右側フォームを「クエスト新規作成」モードに初期化
+    public void SetQuestFormCreateMode(System.DateTime? defaultDate = null)
+    {
+        editingScheduleId = "";
+        selectedQuestIdForEdit = "";
+
+        if (editAreaTitleText != null) editAreaTitleText.text = "クエスト新規作成";
+
+        TMP_Text leftBtnText = leftActionButton != null ? leftActionButton.GetComponentInChildren<TMP_Text>() : null;
+        if (leftBtnText != null) leftBtnText.text = "クリア";
+
+        TMP_Text rightBtnText = rightActionButton != null ? rightActionButton.GetComponentInChildren<TMP_Text>() : null;
+        if (rightBtnText != null) rightBtnText.text = "作成";
+
+        if (questTitleInput != null) questTitleInput.text = "";
+        if (questDescriptionInput != null) questDescriptionInput.text = "";
+        if (timeLimitInput != null) timeLimitInput.text = "";
+        if (repeatDropdown != null) repeatDropdown.value = 0;
+
+        string dateStr = defaultDate.HasValue ? defaultDate.Value.ToString("yyyy-MM-dd") : System.DateTime.Today.ToString("yyyy-MM-dd");
+        if (startDateInput != null) startDateInput.text = dateStr;
+        if (endDateInput != null) endDateInput.text = dateStr;
+
+        if (questTypeDropdown != null) questTypeDropdown.value = 0;
+        if (illustDropdown != null) illustDropdown.value = 0;
+        if (colorDropdown != null) colorDropdown.value = 0;
+        if (rewardCoinsInput != null) rewardCoinsInput.text = "";
+        if (rewardExpInput != null) rewardExpInput.text = "";
+        if (extraRewardInput != null) extraRewardInput.text = "";
+        if (notificationDropdown != null) notificationDropdown.value = 0;
+        if (emergencyFlagToggle != null) emergencyFlagToggle.isOn = false;
+        if (saveFeedbackText != null) saveFeedbackText.text = "";
+    }
+
+    // 左ボタン（「キャンセル」または「削除」）クリック時
+    public void OnClickQuestFormLeftButton()
+    {
+        if (string.IsNullOrEmpty(editingScheduleId))
+        {
+            // 新規作成モード時はフォームをクリアして新規状態に戻す
+            SetQuestFormCreateMode();
+        }
+        else
+        {
+            // 既存編集モード時の削除処理（次のステップで実装）
+            Debug.Log($"削除対象スケジュール: {editingScheduleId}");
+        }
+    }
+
+    // 右ボタン（「作成」または「更新」）クリック時
+    public void OnClickQuestFormRightButton()
+    {
+        if (questTitleInput == null || string.IsNullOrWhiteSpace(questTitleInput.text))
+        {
+            if (saveFeedbackText != null) saveFeedbackText.text = "クエスト名を入力してください";
+            return;
+        }
+
+        int timeLimit = 10;
+        if (timeLimitInput != null) int.TryParse(timeLimitInput.text, out timeLimit);
+
+        int coins = 10;
+        int exp = 20;
+        if (rewardCoinsInput != null) int.TryParse(rewardCoinsInput.text, out coins);
+        if (rewardExpInput != null) int.TryParse(rewardExpInput.text, out exp);
+
+        string repeatText = (repeatDropdown != null && repeatDropdown.options.Count > 0)
+            ? repeatDropdown.options[repeatDropdown.value].text : "なし";
+
+        string typeText = (questTypeDropdown != null && questTypeDropdown.options.Count > 0)
+            ? questTypeDropdown.options[questTypeDropdown.value].text : "";
+        int typeIndex = questTypeDropdown != null ? questTypeDropdown.value : 0;
+
+        string doorType = "朝";
+        if (typeText.Contains("ひる") || typeText.Contains("昼") || typeIndex == 1)
+        {
+            doorType = "昼";
+        }
+        else if (typeText.Contains("よる") || typeText.Contains("夜") || typeIndex == 2)
+        {
+            doorType = "夜";
+        }
+
+        string illustFile = $"Icon_{(illustDropdown != null ? illustDropdown.value + 1 : 1):00}.png";
+        string[] colorCodes = { "#FF5733", "#33A1FF", "#33FF57", "#FFD700", "#A64DFF" };
+        int colorIdx = (colorDropdown != null && colorDropdown.value < colorCodes.Length) ? colorDropdown.value : 0;
+
+        string notifyText = (notificationDropdown != null && notificationDropdown.options.Count > 0)
+            ? notificationDropdown.options[notificationDropdown.value].text : "なし";
+        if (notifyText != "なし" && notifyText.Length == 5) notifyText += ":00"; // "07:30" -> "07:30:00"
+
+        ScheduledQuestSaveRequest req = new ScheduledQuestSaveRequest
+        {
+            userId = GetCurrentUserId(),
+            questId = selectedQuestIdForEdit,
+            scheduleId = editingScheduleId,
+            questName = questTitleInput.text.Trim(),
+            timeLimit = timeLimit,
+            rewardCoins = coins,
+            rewardExp = exp,
+            extraReward = extraRewardInput != null ? extraRewardInput.text.Trim() : "",
+            isUrgent = (emergencyFlagToggle != null && emergencyFlagToggle.isOn) ? 1 : 0,
+            illustration = illustFile,
+            color = colorCodes[colorIdx],
+            doorType = doorType,
+            repeatRule = repeatText,
+            startDate = startDateInput != null ? startDateInput.text.Trim() : System.DateTime.Today.ToString("yyyy-MM-dd"),
+            endDate = endDateInput != null ? endDateInput.text.Trim() : System.DateTime.Today.ToString("yyyy-MM-dd"),
+            notifyTime = notifyText
+        };
+
+        string json = JsonUtility.ToJson(req);
+        StartCoroutine(ApiClient.Instance.PostRequest(
+            "/quests/scheduled",
+            json,
+            onSuccess: (responseJson) =>
+            {
+                Debug.Log("[保護者] スケジュール付きクエスト保存成功");
+                SetQuestFormCreateMode();
+                // カレンダーの3色ドットと一覧を即座に再取得して更新
+                FetchQuestsAndLogs();
+            },
+            onError: (err) =>
+            {
+                Debug.LogError($"[保護者] 保存エラー: {err}");
+                if (saveFeedbackText != null) saveFeedbackText.text = "保存に失敗しました";
+            }
+        ));
     }
 
     // ==========================================
@@ -868,5 +1049,26 @@ public class ParentSceneManager : MonoBehaviour
     {
         public string logId;
         public string userId;
+    }
+
+    [System.Serializable]
+    private class ScheduledQuestSaveRequest
+    {
+        public string userId;
+        public string questId;
+        public string scheduleId;
+        public string questName;
+        public int timeLimit;
+        public int rewardCoins;
+        public int rewardExp;
+        public string extraReward;
+        public int isUrgent;
+        public string illustration;
+        public string color;
+        public string doorType;
+        public string repeatRule;
+        public string startDate;
+        public string endDate;
+        public string notifyTime;
     }
 }
