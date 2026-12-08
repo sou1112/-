@@ -818,7 +818,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &70524207
 RectTransform:
   m_ObjectHideFlags: 0
@@ -3740,8 +3740,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 200, y: -127.349976}
-  m_SizeDelta: {x: 574.5352, y: 81.961}
+  m_AnchoredPosition: {x: 258.58813, y: -145.06265}
+  m_SizeDelta: {x: 691.7114, y: 117.3864}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &246200726
 MonoBehaviour:
@@ -4611,8 +4611,8 @@ MonoBehaviour:
   selectedQuestTitleText: {fileID: 559456200}
   rewardPreviewText: {fileID: 246200726}
   nokorizikanText: {fileID: 616384282}
-  timeLimitMultiplier: 60
-  defaultSeconds: 60
+  timeLimitMultiplier: 1
+  defaultSeconds: 1
   childNameText: {fileID: 0}
   levelObjects:
   - {fileID: 293272752}
@@ -7631,8 +7631,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 200, y: -48.62993}
-  m_SizeDelta: {x: 476.2958, y: 61.26}
+  m_AnchoredPosition: {x: 270.8506, y: -66.342606}
+  m_SizeDelta: {x: 617.9972, y: 96.6853}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &559456200
 MonoBehaviour:
@@ -15282,7 +15282,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -210, y: -116.999954}
+  m_AnchoredPosition: {x: -210, y: -145.06}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1100883042
@@ -22718,7 +22718,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &1597404687
 RectTransform:
   m_ObjectHideFlags: 0
@@ -24876,7 +24876,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &1751031201
 RectTransform:
   m_ObjectHideFlags: 0
