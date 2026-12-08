@@ -557,7 +557,7 @@ public class ChildSceneManager : MonoBehaviour
             string urgentTag = currentSelectedQuest.GetIsUrgent() == 1 ? "【緊急】" : "";
             int limitMin = currentSelectedQuest.GetTimeLimit();
             selectedQuestTitleText.text = limitMin > 0
-                ? $"{urgentTag}{currentSelectedQuest.GetName()}（制限：{limitMin}分）"
+                ? $"{urgentTag}{currentSelectedQuest.GetName()}"
                 : $"{urgentTag}{currentSelectedQuest.GetName()}";
         }
 
