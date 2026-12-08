@@ -55,7 +55,7 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private GameObject[] levelObjects;       // Reberu (8), Reberu (7) 等
     [SerializeField] private GameObject[] expObjects;         // Nextlevel (6), Nextlevel (5) 等
     [SerializeField] private GameObject[] expPercentObjects;  // パーセント専用テキストがある場合のみ登録（任意）
-    [SerializeField] private GameObject[] coinsObjects;       // Koin (8), Koin (7) 等  // Koin (8), Koin (7), Koin (6), Koin (10) 等
+    [SerializeField] private GameObject[] coinsObjects;       // Koin (8), Koin (7) 等
 
     [Header("8. レベルアップ計算設定")]
     [SerializeField] private int expPerLevelMultiplier = 25; // レベル1あたりの必要経験値倍率（level × 25）
@@ -98,13 +98,14 @@ public class ChildSceneManager : MonoBehaviour
 
         remainingSeconds -= Time.deltaTime;
 
-        // 00:00 になったらタイマーを止めて失敗画面へ自動遷移
+        // 00:00 になったらタイマーを止めて失敗ログを送信し、失敗画面へ自動遷移
         if (remainingSeconds <= 0f)
         {
             remainingSeconds = 0f;
             isTimerRunning = false;
             UpdateTimerUI(0f);
 
+            SendFailedQuestLog();
             ShowPanel(Kuesutozikkousippai);
             return;
         }
@@ -112,9 +113,6 @@ public class ChildSceneManager : MonoBehaviour
         UpdateTimerUI(remainingSeconds);
     }
 
-    // ==========================================
-    // 全画面の右上ステータス表示を一括更新
-    // ==========================================
     // ==========================================
     // 全画面の右上ステータス表示を一括更新
     // ==========================================
@@ -449,7 +447,7 @@ public class ChildSceneManager : MonoBehaviour
     }
 
     // ==========================================
-    // API 通信（ステータス取得・保存 / クエスト取得 / 完了ログ送信）
+    // API 通信（ステータス取得・保存 / クエスト取得 / 完了・失敗ログ送信）
     // ==========================================
     private string GetCurrentUserId()
     {
@@ -555,10 +553,7 @@ public class ChildSceneManager : MonoBehaviour
         if (selectedQuestTitleText != null)
         {
             string urgentTag = currentSelectedQuest.GetIsUrgent() == 1 ? "【緊急】" : "";
-            int limitMin = currentSelectedQuest.GetTimeLimit();
-            selectedQuestTitleText.text = limitMin > 0
-                ? $"{urgentTag}{currentSelectedQuest.GetName()}"
-                : $"{urgentTag}{currentSelectedQuest.GetName()}";
+            selectedQuestTitleText.text = $"{urgentTag}{currentSelectedQuest.GetName()}";
         }
 
         if (rewardPreviewText != null)
@@ -615,7 +610,8 @@ public class ChildSceneManager : MonoBehaviour
         {
             userId = GetCurrentUserId(),
             questId = targetQuestId,
-            durationMinutes = durationMinutes
+            durationMinutes = durationMinutes,
+            result = "CLEAR"
         };
 
         string json = JsonUtility.ToJson(req);
@@ -633,6 +629,37 @@ public class ChildSceneManager : MonoBehaviour
                 Debug.LogError($"[子供] ログ送信エラー: {err}");
                 ApplyQuestRewardToStatus(currentSelectedQuest);
                 ShowPanel(Kuesutozikkouhousyu);
+            }
+        ));
+    }
+
+    // 時間切れ（失敗）時のログ送信処理
+    private void SendFailedQuestLog()
+    {
+        if (ApiClient.Instance == null) return;
+
+        string targetQuestId = currentSelectedQuest != null ? currentSelectedQuest.GetId() : "Q001";
+        int durationMinutes = Mathf.Max(1, Mathf.CeilToInt(initialSeconds / 60f));
+
+        QuestLogCreateRequest req = new QuestLogCreateRequest
+        {
+            userId = GetCurrentUserId(),
+            questId = targetQuestId,
+            durationMinutes = durationMinutes,
+            result = "FAILED"
+        };
+
+        string json = JsonUtility.ToJson(req);
+        StartCoroutine(ApiClient.Instance.PostRequest(
+            "/logs",
+            json,
+            onSuccess: (responseJson) =>
+            {
+                Debug.Log($"[子供] クエスト失敗ログ送信成功: questId={targetQuestId}");
+            },
+            onError: (err) =>
+            {
+                Debug.LogError($"[子供] 失敗ログ送信エラー: {err}");
             }
         ));
     }
@@ -719,5 +746,6 @@ public class ChildSceneManager : MonoBehaviour
         public string userId;
         public string questId;
         public int durationMinutes;
+        public string result;
     }
 }
