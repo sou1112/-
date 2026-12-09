@@ -61,6 +61,31 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private int expPerLevelMultiplier = 25; // レベル1あたりの必要経験値倍率（level × 25）
     [SerializeField] private TMP_Text housyuEarnedSummaryText;
 
+    [Header("9. キャラクター変更（0:おとこのこ[CH001], 1:おんなのこ1[CH002], 2:おとこのこ2[CH003], 3:おんなのこ2[CH004]）")]
+    [SerializeField] private Button selectBoy1Button;
+    [SerializeField] private Button selectGirl1Button;
+    [SerializeField] private Button selectBoy2Button;
+    [SerializeField] private Button selectGirl2Button;
+    [SerializeField] private Button confirmCharacterButton; // 「これにする！」ボタン
+
+    [SerializeField] private Sprite[] characterSprites = new Sprite[4];
+    [SerializeField] private Texture[] characterTextures = new Texture[4];
+
+    [SerializeField] private Image[] targetCharacterImages;
+    [SerializeField] private RawImage[] targetCharacterRawImages;
+
+    [Header("9-2. おともキャラ連動表示（0〜3の各キャラに対応するおとも）")]
+    [SerializeField] private Sprite[] companionSprites = new Sprite[4];
+    [SerializeField] private Texture[] companionTextures = new Texture[4];
+    [SerializeField] private Image[] targetCompanionImages;
+    [SerializeField] private RawImage[] targetCompanionRawImages;
+    [Header("9-3. いっしょにぼうけんするキャラ画面の名前表示テキスト（Kyaranamae / Otomonamae）")]
+    [SerializeField] private GameObject mainCharacterNameObject;      // Kyaranamae をそのままドラッグ
+    [SerializeField] private GameObject companionCharacterNameObject; // Otomonamae をそのままドラッグ
+    [SerializeField] private string[] mainCharacterNames = { "おとこのこ", "おんなのこ1", "おとこのこ2", "おんなのこ2" };
+    [SerializeField] private string[] companionCharacterNames = { "コラゴン", "サボリン", "モグ", "まじょっこ" };
+    [SerializeField] private GameObject[] characterSelectionFrames = new GameObject[4];
+
     private List<QuestData> allQuests = new List<QuestData>();
     private List<QuestData> activeDoorQuests = new List<QuestData>();
     private List<Button> spawnedButtons = new List<Button>();
@@ -72,14 +97,52 @@ public class ChildSceneManager : MonoBehaviour
     private int remainingExpToNextLevel = 200;
     private int currentCoins = 150;
 
+    // キャラクター選択状態（0:CH001, 1:CH002, 2:CH003, 3:CH004）
+    private static readonly string[] CharacterIdTable = { "CH001", "CH002", "CH003", "CH004" };
+    private int confirmedCharacterIndex = 0;
+    private int pendingCharacterIndex = 0;
+
     private float remainingSeconds = 0f;
     private float initialSeconds = 0f;
     private bool isTimerRunning = false;
 
+    private string GetUserCharacterPrefKey()
+    {
+        return $"SelectedCharacterIndex_{GetCurrentUserId()}";
+    }
+
+    private int CharacterIdToIndex(string characterId)
+    {
+        if (string.IsNullOrEmpty(characterId)) return 0;
+        for (int i = 0; i < CharacterIdTable.Length; i++)
+        {
+            if (string.Equals(CharacterIdTable[i], characterId.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private string IndexToCharacterId(int index)
+    {
+        if (index >= 0 && index < CharacterIdTable.Length)
+        {
+            return CharacterIdTable[index];
+        }
+        return "CH001";
+    }
+
     private void Start()
     {
+        confirmedCharacterIndex = Mathf.Clamp(PlayerPrefs.GetInt(GetUserCharacterPrefKey(), 0), 0, CharacterIdTable.Length - 1);
+        pendingCharacterIndex = confirmedCharacterIndex;
+
         ShowPanel(Tobirasentaku);
         RefreshDoorButtons();
+        BindCharacterButtons();
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCharacterSelectionFrames(pendingCharacterIndex);
 
         if (childNameText != null && !string.IsNullOrEmpty(UserSession.ChildName))
         {
@@ -112,6 +175,135 @@ public class ChildSceneManager : MonoBehaviour
 
         UpdateTimerUI(remainingSeconds);
     }
+
+    // ==========================================
+    // キャラクター変更・おともキャラ連動反映処理
+    // ==========================================
+    private void BindCharacterButtons()
+    {
+        if (selectBoy1Button != null)
+        {
+            selectBoy1Button.onClick.RemoveAllListeners();
+            selectBoy1Button.onClick.AddListener(() => OnSelectCharacter(0));
+        }
+        if (selectGirl1Button != null)
+        {
+            selectGirl1Button.onClick.RemoveAllListeners();
+            selectGirl1Button.onClick.AddListener(() => OnSelectCharacter(1));
+        }
+        if (selectBoy2Button != null)
+        {
+            selectBoy2Button.onClick.RemoveAllListeners();
+            selectBoy2Button.onClick.AddListener(() => OnSelectCharacter(2));
+        }
+        if (selectGirl2Button != null)
+        {
+            selectGirl2Button.onClick.RemoveAllListeners();
+            selectGirl2Button.onClick.AddListener(() => OnSelectCharacter(3));
+        }
+        if (confirmCharacterButton != null)
+        {
+            confirmCharacterButton.onClick.RemoveAllListeners();
+            confirmCharacterButton.onClick.AddListener(OnClickConfirmCharacter);
+        }
+    }
+
+    // キャラ選択ボタン（0:おとこのこ[CH001], 1:おんなのこ1[CH002], 2:おとこのこ2[CH003], 3:おんなのこ2[CH004]）
+    public void OnSelectCharacter(int index)
+    {
+        if (index < 0 || index >= CharacterIdTable.Length) return;
+        pendingCharacterIndex = index;
+        UpdateCharacterSelectionFrames(pendingCharacterIndex);
+    }
+
+    private void UpdateCharacterSelectionFrames(int selectedIndex)
+    {
+        if (characterSelectionFrames == null) return;
+        for (int i = 0; i < characterSelectionFrames.Length; i++)
+        {
+            if (characterSelectionFrames[i] != null)
+            {
+                characterSelectionFrames[i].SetActive(i == selectedIndex);
+            }
+        }
+    }
+
+    // 「これにする！」ボタンで確定・ユーザー別に保存し、DBとUI（メイン＋おとも＋名前）に反映
+    public void OnClickConfirmCharacter()
+    {
+        confirmedCharacterIndex = pendingCharacterIndex;
+        PlayerPrefs.SetInt(GetUserCharacterPrefKey(), confirmedCharacterIndex);
+        PlayerPrefs.Save();
+
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        SaveUserStatusToDb();
+
+        if (Kyarakutahyouzi != null)
+        {
+            ShowPanel(Kyarakutahyouzi);
+        }
+    }
+
+    private void ApplyCharacterVisual(int index)
+    {
+        // 1. メインキャラクターの反映（サイズは変えず画像のみ切り替え）
+        if (targetCharacterImages != null && characterSprites != null && index < characterSprites.Length && characterSprites[index] != null)
+        {
+            for (int i = 0; i < targetCharacterImages.Length; i++)
+            {
+                if (targetCharacterImages[i] != null)
+                {
+                    targetCharacterImages[i].sprite = characterSprites[index];
+                }
+            }
+        }
+
+        if (targetCharacterRawImages != null && characterTextures != null && index < characterTextures.Length && characterTextures[index] != null)
+        {
+            for (int i = 0; i < targetCharacterRawImages.Length; i++)
+            {
+                if (targetCharacterRawImages[i] != null)
+                {
+                    targetCharacterRawImages[i].texture = characterTextures[index];
+                }
+            }
+        }
+
+        // 2. おともキャラクターの反映（メインキャラと同じ index に連動）
+        if (targetCompanionImages != null && companionSprites != null && index < companionSprites.Length && companionSprites[index] != null)
+        {
+            for (int i = 0; i < targetCompanionImages.Length; i++)
+            {
+                if (targetCompanionImages[i] != null)
+                {
+                    targetCompanionImages[i].sprite = companionSprites[index];
+                }
+            }
+        }
+
+        if (targetCompanionRawImages != null && companionTextures != null && index < companionTextures.Length && companionTextures[index] != null)
+        {
+            for (int i = 0; i < targetCompanionRawImages.Length; i++)
+            {
+                if (targetCompanionRawImages[i] != null)
+                {
+                    targetCompanionRawImages[i].texture = companionTextures[index];
+                }
+            }
+        }
+
+        // 3. 名前テキストの反映（「いっしょにぼうけんするキャラ」画面の下部ラベル Kyaranamae / Otomonamae）
+        if (mainCharacterNameObject != null && mainCharacterNames != null && index >= 0 && index < mainCharacterNames.Length)
+        {
+            SetTextToObjects(new GameObject[] { mainCharacterNameObject }, mainCharacterNames[index]);
+        }
+
+        if (companionCharacterNameObject != null && companionCharacterNames != null && index >= 0 && index < companionCharacterNames.Length)
+        {
+            SetTextToObjects(new GameObject[] { companionCharacterNameObject }, companionCharacterNames[index]);
+        }
+    }
+  
 
     // ==========================================
     // 全画面の右上ステータス表示を一括更新
@@ -223,8 +415,8 @@ public class ChildSceneManager : MonoBehaviour
     private TimeSlot GetCurrentTimeSlot()
     {
         int hour = overrideHourForTest ? testHour : DateTime.Now.Hour;
-        if (hour >= 5 && hour < 11) return TimeSlot.Morning;
-        if (hour >= 11 && hour < 17) return TimeSlot.Day;
+        if (hour >= 5 && hour < 12) return TimeSlot.Morning;
+        if (hour >= 12 && hour < 18) return TimeSlot.Day;
         return TimeSlot.Night;
     }
 
@@ -420,6 +612,11 @@ public class ChildSceneManager : MonoBehaviour
             if (string.IsNullOrEmpty(currentDoorLabel)) currentDoorLabel = GetCurrentDoorLabel();
             ApplyQuestsToSelectScreen(currentDoorLabel);
         }
+        if (targetPanel == Kyarakutajenkou)
+        {
+            pendingCharacterIndex = confirmedCharacterIndex;
+            UpdateCharacterSelectionFrames(pendingCharacterIndex);
+        }
 
         if (Tobirasentaku != null) Tobirasentaku.SetActive(targetPanel == Tobirasentaku);
         if (Kuesutosentaku != null) Kuesutosentaku.SetActive(targetPanel == Kuesutosentaku);
@@ -429,6 +626,8 @@ public class ChildSceneManager : MonoBehaviour
         if (Kyarakutahyouzi != null) Kyarakutahyouzi.SetActive(targetPanel == Kyarakutahyouzi);
         if (Kyarakutakisekae != null) Kyarakutakisekae.SetActive(targetPanel == Kyarakutakisekae);
         if (Kyarakutajenkou != null) Kyarakutajenkou.SetActive(targetPanel == Kyarakutajenkou);
+
+        ApplyCharacterVisual(confirmedCharacterIndex);
     }
 
     public void OpenDialog(GameObject dialogPanel)
@@ -469,7 +668,19 @@ public class ChildSceneManager : MonoBehaviour
                     currentLevel = Mathf.Max(1, status.level);
                     remainingExpToNextLevel = Mathf.Max(1, status.exp);
                     currentCoins = Mathf.Max(0, status.coins);
+
+                    string dbCharId = status.GetCharacterId();
+                    if (!string.IsNullOrEmpty(dbCharId))
+                    {
+                        confirmedCharacterIndex = CharacterIdToIndex(dbCharId);
+                        pendingCharacterIndex = confirmedCharacterIndex;
+                        PlayerPrefs.SetInt(GetUserCharacterPrefKey(), confirmedCharacterIndex);
+                        PlayerPrefs.Save();
+                    }
+
                     UpdateStatusUI();
+                    ApplyCharacterVisual(confirmedCharacterIndex);
+                    UpdateCharacterSelectionFrames(pendingCharacterIndex);
                 }
             },
             onError: (err) => Debug.LogError($"[子供] ステータス取得エラー: {err}")
@@ -485,14 +696,15 @@ public class ChildSceneManager : MonoBehaviour
             userId = GetCurrentUserId(),
             level = currentLevel,
             exp = remainingExpToNextLevel,
-            coins = currentCoins
+            coins = currentCoins,
+            characterId = IndexToCharacterId(confirmedCharacterIndex)
         };
 
         string json = JsonUtility.ToJson(req);
         StartCoroutine(ApiClient.Instance.PostRequest(
             "/status/update",
             json,
-            onSuccess: (res) => Debug.Log($"[子供] DBステータス更新成功: Lv.{currentLevel}, 次まで:{remainingExpToNextLevel}, コイン:{currentCoins}"),
+            onSuccess: (res) => Debug.Log($"[子供] DBステータス更新成功: Lv.{currentLevel}, 次まで:{remainingExpToNextLevel}, コイン:{currentCoins}, キャラ:{req.characterId}"),
             onError: (err) => Debug.LogWarning($"[子供] DBステータス更新スキップ/エラー: {err}")
         ));
     }
@@ -678,9 +890,13 @@ public class ChildSceneManager : MonoBehaviour
     private class UserStatusData
     {
         public string userId;
+        public string characterId;
+        public string character_id;
         public int level;
         public int exp;
         public int coins;
+
+        public string GetCharacterId() => !string.IsNullOrEmpty(characterId) ? characterId : character_id;
     }
 
     [System.Serializable]
@@ -690,6 +906,7 @@ public class ChildSceneManager : MonoBehaviour
         public int level;
         public int exp;
         public int coins;
+        public string characterId;
     }
 
     [System.Serializable]
