@@ -80,6 +80,13 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private GameObject questListRowTemplate;     // QuestRow（雛形）
     [SerializeField] private Button questListDeleteModeButton;    // HeaderArea内の「一覧から削除」ボタン
 
+    [Header("API連携用：時間帯設定（ParentTimeZoneSetPanel）")]
+    [SerializeField] private TMP_InputField morningStartInput;    // MorningArea > InputField (TMP)
+    [SerializeField] private TMP_InputField afternoonStartInput;  // AfternoonArea > InputField (TMP)
+    [SerializeField] private TMP_InputField nightStartInput;      // NightArea > InputField (TMP)
+    [SerializeField] private Button timeZoneSaveButton;           // ChangeButton
+    [SerializeField] private Button timeZoneCloseButton;          // HeaderArea > CloseButton
+
     private bool isQuestListDeleteMode = false;
     private List<GameObject> spawnedQuestListRows = new List<GameObject>();
     private List<Button> spawnedQuestListDeleteButtons = new List<Button>();
@@ -1267,6 +1274,109 @@ public class ParentSceneManager : MonoBehaviour
         if (doorType.Contains("昼") || doorType.ToUpper().Contains("AFTERNOON")) return "ひるの とびら";
         if (doorType.Contains("夜") || doorType.ToUpper().Contains("NIGHT")) return "よるの とびら";
         return "あさの とびら";
+    }
+
+    // 「時間帯設定」ボタンから呼ばれる処理
+    public void OpenTimeZoneSetPanel()
+    {
+        OpenDialog(parentTimeZoneSetPanel);
+        FetchTimeZoneSettings();
+    }
+
+    // 現在の設定をサーバーから取得
+    private void FetchTimeZoneSettings()
+    {
+        string userId = GetCurrentUserId();
+        StartCoroutine(ApiClient.Instance.GetRequest(
+            $"/settings?userId={userId}",
+            onSuccess: (json) =>
+            {
+                TimeZoneResponse res = JsonUtility.FromJson<TimeZoneResponse>(json);
+                if (res != null)
+                {
+                    if (morningStartInput != null) morningStartInput.text = FormatTimeStr(res.morningStart);
+                    if (afternoonStartInput != null) afternoonStartInput.text = FormatTimeStr(res.afternoonStart);
+                    if (nightStartInput != null) nightStartInput.text = FormatTimeStr(res.nightStart);
+                }
+            },
+            onError: (err) => Debug.LogError($"[保護者] 時間帯取得エラー: {err}")
+        ));
+    }
+
+    // 「変更（保存）」ボタン押下時
+    public void OnClickSaveTimeZone()
+    {
+        if (morningStartInput == null || afternoonStartInput == null || nightStartInput == null) return;
+
+        // 入力フォーマットのバリデーション（簡易的に HH:MM 形式に補正）
+        string morning = NormalizeTimeInput(morningStartInput.text, "06:00");
+        string afternoon = NormalizeTimeInput(afternoonStartInput.text, "12:00");
+        string night = NormalizeTimeInput(nightStartInput.text, "18:00");
+
+        TimeZoneSaveRequest req = new TimeZoneSaveRequest
+        {
+            userId = GetCurrentUserId(),
+            morningStart = morning,
+            afternoonStart = afternoon,
+            nightStart = night
+        };
+
+        string json = JsonUtility.ToJson(req);
+        StartCoroutine(ApiClient.Instance.PostRequest(
+            "/settings/timezone",
+            json,
+            onSuccess: (resJson) =>
+            {
+                Debug.Log("[保護者] 時間帯設定の更新成功");
+                CloseDialog(parentTimeZoneSetPanel);
+            },
+            onError: (err) => Debug.LogError($"[保護者] 時間帯更新エラー: {err}")
+        ));
+    }
+
+    // "06:30:00" -> "06:30" 形式に整形
+    private string FormatTimeStr(string rawTime)
+    {
+        if (string.IsNullOrEmpty(rawTime)) return "";
+        if (rawTime.Length >= 5) return rawTime.Substring(0, 5);
+        return rawTime;
+    }
+
+    // "6:30" -> "06:30" などの補正
+    private string NormalizeTimeInput(string input, string defaultVal)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return defaultVal;
+        string t = input.Trim();
+        if (t.Contains(":"))
+        {
+            string[] parts = t.Split(':');
+            if (parts.Length >= 2)
+            {
+                if (int.TryParse(parts[0], out int h) && int.TryParse(parts[1], out int m))
+                {
+                    return $"{h:D2}:{m:D2}";
+                }
+            }
+        }
+        return defaultVal;
+    }
+
+    // データ受信用DTOクラス
+    [System.Serializable]
+    private class TimeZoneResponse
+    {
+        public string morningStart;
+        public string afternoonStart;
+        public string nightStart;
+    }
+
+    [System.Serializable]
+    private class TimeZoneSaveRequest
+    {
+        public string userId;
+        public string morningStart;
+        public string afternoonStart;
+        public string nightStart;
     }
 
     // ==========================================
