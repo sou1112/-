@@ -75,6 +75,15 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private Transform dailySelectNightArea;       // QuestSelectArea > NightLogArea
     [SerializeField] private Toggle dailySelectNightToggleTemp;    // NightLogArea > Toggle（雛形）
 
+    [Header("API連携用：クエスト一覧画面（ParentQuestListPanel）")]
+    [SerializeField] private Transform questListTableParent;     // QuestTable
+    [SerializeField] private GameObject questListRowTemplate;     // QuestRow（雛形）
+    [SerializeField] private Button questListDeleteModeButton;    // HeaderArea内の「一覧から削除」ボタン
+
+    private bool isQuestListDeleteMode = false;
+    private List<GameObject> spawnedQuestListRows = new List<GameObject>();
+    private List<Button> spawnedQuestListDeleteButtons = new List<Button>();
+
     private System.DateTime selectedEditDate;
     private string selectedQuestIdForEdit = "";
     private List<Toggle> spawnedDailyToggles = new List<Toggle>();
@@ -1090,6 +1099,174 @@ public class ParentSceneManager : MonoBehaviour
             else if (q.doorType == "夜") targetIdx = 2;
             if (targetIdx < questTypeDropdown.options.Count) questTypeDropdown.value = targetIdx;
         }
+    }
+
+    // クエスト一覧画面を開くときに呼ぶ（または FetchScheduledQuests 完了時にも更新）
+    public void OpenQuestListPanel()
+    {
+        isQuestListDeleteMode = false;
+        UpdateDeleteModeButtonVisual();
+        ShowPanel(parentQuestListPanel);
+        RenderQuestListTable();
+    }
+
+    // QuestTable に QuestRow を複製して一覧を描画
+    public void RenderQuestListTable()
+    {
+        if (questListTableParent == null || questListRowTemplate == null) return;
+
+        // 雛形自体は非表示にしておく
+        questListRowTemplate.SetActive(false);
+
+        // 前回生成した行を削除
+        foreach (var row in spawnedQuestListRows)
+        {
+            if (row != null) Destroy(row);
+        }
+        spawnedQuestListRows.Clear();
+        spawnedQuestListDeleteButtons.Clear();
+
+        for (int i = 0; i < cachedScheduledQuests.Count; i++)
+        {
+            QuestData q = cachedScheduledQuests[i];
+            GameObject rowObj = Instantiate(questListRowTemplate, questListTableParent);
+            rowObj.SetActive(true);
+            spawnedQuestListRows.Add(rowObj);
+
+            // セルのテキスト反映
+            SetCellText(rowObj.transform, "QuestNameCell", !string.IsNullOrEmpty(q.questName) ? q.questName : GetQuestTitleById(q.questId));
+            SetCellText(rowObj.transform, "DoorTypeCell", FormatDoorDisplayName(q.doorType));
+            SetCellText(rowObj.transform, "RepeatTypeCell", !string.IsNullOrEmpty(q.repeatRule) ? q.repeatRule : "なし");
+
+            // 行の背景色を交互（白 / 淡い水色）に色分け
+            Color rowColor = (i % 2 == 0) ? Color.white : new Color(0.82f, 0.91f, 1.0f, 1f);
+            SetCellColor(rowObj.transform, "QuestNameCell", rowColor);
+            SetCellColor(rowObj.transform, "DoorTypeCell", rowColor);
+            SetCellColor(rowObj.transform, "RepeatTypeCell", rowColor);
+
+            // 行全体クリック ➔ 編集画面（ParentQuestEditPanel）へ遷移してデータをセット
+            Button rowBtn = rowObj.GetComponent<Button>();
+            if (rowBtn != null)
+            {
+                QuestData targetQuest = q;
+                rowBtn.onClick.RemoveAllListeners();
+                rowBtn.onClick.AddListener(() =>
+                {
+                    if (isQuestListDeleteMode) return; // 削除モード中は編集に飛ばない
+                    ShowPanel(parentQuestEditPanel);
+                    SetQuestFormEditMode(targetQuest);
+                });
+            }
+
+            // 右端のゴミ箱ボタン設定
+            Transform delTrans = rowObj.transform.Find("QuestDeleteButton");
+            if (delTrans != null)
+            {
+                Button delBtn = delTrans.GetComponent<Button>();
+                if (delBtn != null)
+                {
+                    delBtn.gameObject.SetActive(isQuestListDeleteMode);
+                    spawnedQuestListDeleteButtons.Add(delBtn);
+
+                    string targetScheduleId = q.scheduleId;
+                    delBtn.onClick.RemoveAllListeners();
+                    delBtn.onClick.AddListener(() => OnClickDeleteQuestFromList(targetScheduleId));
+                }
+            }
+        }
+    }
+
+    // 「一覧から削除」ボタン押下時（削除モード ON / OFF 切り替え）
+    public void OnClickToggleQuestListDeleteMode()
+    {
+        isQuestListDeleteMode = !isQuestListDeleteMode;
+        UpdateDeleteModeButtonVisual();
+
+        foreach (var delBtn in spawnedQuestListDeleteButtons)
+        {
+            if (delBtn != null) delBtn.gameObject.SetActive(isQuestListDeleteMode);
+        }
+    }
+
+    private void UpdateDeleteModeButtonVisual()
+    {
+        if (questListDeleteModeButton == null) return;
+        Image img = questListDeleteModeButton.GetComponent<Image>();
+        TMP_Text txt = questListDeleteModeButton.GetComponentInChildren<TMP_Text>();
+
+        if (isQuestListDeleteMode)
+        {
+            // 削除モード中：白背景 ＋ 赤文字（モード中であることを強調）
+            if (img != null) img.color = Color.white;
+            if (txt != null)
+            {
+                txt.text = "削除完了";
+                txt.color = new Color(0.78f, 0.15f, 0.15f, 1f);
+            }
+        }
+        else
+        {
+            // 通常時：赤背景 ＋ 白文字
+            if (img != null) img.color = new Color(0.78f, 0.05f, 0.05f, 1f);
+            if (txt != null)
+            {
+                txt.text = "一覧から削除";
+                txt.color = Color.white;
+            }
+        }
+    }
+
+    // ゴミ箱ボタン押下時（DBから削除して一覧を再描画）
+    private void OnClickDeleteQuestFromList(string scheduleId)
+    {
+        if (string.IsNullOrEmpty(scheduleId)) return;
+        string url = $"http://localhost:8080/api/quests/scheduled/{scheduleId}";
+        StartCoroutine(DeleteQuestFromListCoroutine(url));
+    }
+
+    private System.Collections.IEnumerator DeleteQuestFromListCoroutine(string url)
+    {
+        using (UnityEngine.Networking.UnityWebRequest req = UnityEngine.Networking.UnityWebRequest.Delete(url))
+        {
+            yield return req.SendWebRequest();
+            if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                Debug.Log("[保護者] 一覧からスケジュール削除成功");
+                FetchScheduledQuests(() =>
+                {
+                    RenderQuestListTable();
+                    UpdateCalendarFromLogs();
+                });
+            }
+            else
+            {
+                Debug.LogError($"[保護者] 一覧削除エラー: {req.error}");
+            }
+        }
+    }
+
+    private void SetCellText(Transform rowRoot, string cellName, string value)
+    {
+        Transform cell = rowRoot.Find(cellName);
+        if (cell == null) return;
+        TMP_Text tmp = cell.GetComponentInChildren<TMP_Text>(true);
+        if (tmp != null) tmp.text = value;
+    }
+
+    private void SetCellColor(Transform rowRoot, string cellName, Color color)
+    {
+        Transform cell = rowRoot.Find(cellName);
+        if (cell == null) return;
+        Image img = cell.GetComponent<Image>();
+        if (img != null) img.color = color;
+    }
+
+    private string FormatDoorDisplayName(string doorType)
+    {
+        if (string.IsNullOrEmpty(doorType)) return "あさの とびら";
+        if (doorType.Contains("昼") || doorType.ToUpper().Contains("AFTERNOON")) return "ひるの とびら";
+        if (doorType.Contains("夜") || doorType.ToUpper().Contains("NIGHT")) return "よるの とびら";
+        return "あさの とびら";
     }
 
     // ==========================================
