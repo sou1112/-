@@ -32,6 +32,7 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private float lockedButtonAlpha = 0.45f;
     [SerializeField] private bool overrideHourForTest = false;
     [SerializeField][Range(0, 23)] private int testHour = 8;
+    [SerializeField][Range(0, 59)] private int testMinute = 0;
 
     [Header("3. Kuesutosentaku：ボタン自動生成用（親と複製元ボタン）")]
     [SerializeField] private Transform questButtonContainer;
@@ -52,10 +53,10 @@ public class ChildSceneManager : MonoBehaviour
 
     [Header("7. 右上ステータス表示UI（全画面のKoin・Reberu・Nextlevelをまとめて登録）")]
     [SerializeField] private TMP_Text childNameText;
-    [SerializeField] private GameObject[] levelObjects;       // Reberu (8), Reberu (7) 等
+    [SerializeField] private GameObject[] levelObjects;       // Reberu (8), Reberu (7), Reberu (4) 等
     [SerializeField] private GameObject[] expObjects;         // Nextlevel (6), Nextlevel (5) 等
     [SerializeField] private GameObject[] expPercentObjects;  // パーセント専用テキストがある場合のみ登録（任意）
-    [SerializeField] private GameObject[] coinsObjects;       // Koin (8), Koin (7) 等
+    [SerializeField] private GameObject[] coinsObjects;       // Koin (8), Koin (7), Koin (4) 等
 
     [Header("8. レベルアップ計算設定")]
     [SerializeField] private int expPerLevelMultiplier = 25; // レベル1あたりの必要経験値倍率（level × 25）
@@ -79,18 +80,57 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private Texture[] companionTextures = new Texture[4];
     [SerializeField] private Image[] targetCompanionImages;
     [SerializeField] private RawImage[] targetCompanionRawImages;
+
     [Header("9-3. いっしょにぼうけんするキャラ画面の名前表示テキスト（Kyaranamae / Otomonamae）")]
-    [SerializeField] private GameObject mainCharacterNameObject;      // Kyaranamae をそのままドラッグ
-    [SerializeField] private GameObject companionCharacterNameObject; // Otomonamae をそのままドラッグ
+    [SerializeField] private GameObject mainCharacterNameObject;      // Kyaranamae
+    [SerializeField] private GameObject companionCharacterNameObject; // Otomonamae
     [SerializeField] private string[] mainCharacterNames = { "おとこのこ", "おんなのこ1", "おとこのこ2", "おんなのこ2" };
     [SerializeField] private string[] companionCharacterNames = { "コラゴン", "サボリン", "モグ", "まじょっこ" };
+
     [SerializeField] private GameObject[] characterSelectionFrames = new GameObject[4];
+
+    [Header("10. 着せ替え共通＆衣装1（かいぞく：300コイン）")]
+    [SerializeField] private Button selectDefaultCostumeButton; // 左のボタン（Nomaru）
+    [SerializeField] private Button confirmCostumeButton;       // 右下の決定/購入ボタン（Nomarubutton）
+    [SerializeField] private GameObject costumeSpeechObject;    // 緑の吹き出し（Serifu）
+
+    [SerializeField] private Button selectPirateCostumeButton;  // 衣装1ボタン（かいぞく）
+    [SerializeField] private string pirateCostumeName = "かいぞく";
+    [SerializeField] private int pirateCostumePrice = 300;
+    [SerializeField] private GameObject pirateLockOverlay;      // 衣装1の暗幕＋鍵マーク親オブジェクト
+    [SerializeField] private GameObject piratePriceTextObj;     // 衣装1の「300コイン」テキストオブジェクト
+    [SerializeField] private Sprite[] pirateCharacterSprites = new Sprite[4];
+    [SerializeField] private Texture[] pirateCharacterTextures = new Texture[4];
+
+    [Header("10-2. 衣装2（おうさま・おひめさま：500コイン）")]
+    [SerializeField] private Button selectCostume2Button;       // 衣装2ボタン（3つ目の服）
+    [SerializeField] private string costume2Name = "おうさま・おひめさま";
+    [SerializeField] private int costume2Price = 500;
+    [SerializeField] private GameObject costume2LockOverlay;    // 衣装2の暗幕＋鍵マーク親オブジェクト
+    [SerializeField] private GameObject costume2PriceTextObj;   // 衣装2の「500コイン」テキストオブジェクト
+    [SerializeField] private Sprite[] costume2CharacterSprites = new Sprite[4];
+    [SerializeField] private Texture[] costume2CharacterTextures = new Texture[4];
+
+    [Header("10-3. 購入確認ダイアログ（「購入する？」ポップアップ）")]
+    [SerializeField] private GameObject purchaseConfirmDialog;    // Kyarakuta-kounyuu（初期状態は非表示）
+    [SerializeField] private GameObject purchaseConfirmMessageObj; // kakunin
+    [SerializeField] private Button purchaseYesButton;             // kau
+    [SerializeField] private Button purchaseNoButton;              // yameru
 
     private List<QuestData> allQuests = new List<QuestData>();
     private List<QuestData> activeDoorQuests = new List<QuestData>();
     private List<Button> spawnedButtons = new List<Button>();
     private QuestData currentSelectedQuest = null;
     private string currentDoorLabel = "朝";
+
+    // DBから取得した朝・昼・夜の開始時刻（0時からの経過分数）
+    private int morningStartMinutes = 6 * 60; // デフォルト 06:00
+    private int dayStartMinutes = 12 * 60;    // デフォルト 12:00
+    private int nightStartMinutes = 18 * 60;  // デフォルト 18:00
+    private float doorRefreshTimer = 0f;
+
+    // クリア済みクエストのキャッシュ（本日クリアしたスケジュールキー）
+    private HashSet<string> clearedQuestKeysToday = new HashSet<string>();
 
     // DBから取得した現在のステータス（exp = つぎのレベルまでの残り経験値）
     private int currentLevel = 5;
@@ -102,13 +142,123 @@ public class ChildSceneManager : MonoBehaviour
     private int confirmedCharacterIndex = 0;
     private int pendingCharacterIndex = 0;
 
+    // 着せ替え状態（0:デフォルト, 1:かいぞく, 2:おうさま・おひめさま）※DB＋ローカルキャッシュにユーザー別保存
+    private int confirmedCostumeIndex = 0;
+    private int pendingCostumeIndex = 0;
+    private bool isPirateCostumeOwned = false;
+    private bool isCostume2Owned = false;
+    private int pendingPurchaseCostumeIndex = -1;
+
     private float remainingSeconds = 0f;
     private float initialSeconds = 0f;
     private bool isTimerRunning = false;
 
-    private string GetUserCharacterPrefKey()
+    private string GetUserCharacterPrefKey() => $"SelectedCharacterIndex_{GetCurrentUserId()}";
+    private string GetUserCostumePrefKey() => $"SelectedCostumeIndex_{GetCurrentUserId()}";
+    private string GetUserPirateOwnedPrefKey() => $"OwnedPirateCostume_{GetCurrentUserId()}";
+    private string GetUserCostume2OwnedPrefKey() => $"OwnedCostume2_{GetCurrentUserId()}";
+    private string GetUserClearedQuestsPrefKey() => $"ClearedQuests_{GetCurrentUserId()}_{DateTime.Today:yyyyMMdd}";
+
+    private string BuildQuestUniqueKey(QuestData q, string doorLabel)
     {
-        return $"SelectedCharacterIndex_{GetCurrentUserId()}";
+        if (q == null) return "";
+        if (!string.IsNullOrWhiteSpace(q.scheduleId))
+        {
+            return $"SCH_{q.scheduleId.Trim()}";
+        }
+        string door = !string.IsNullOrWhiteSpace(q.GetDoorType()) ? q.GetDoorType().Trim() : doorLabel;
+        return $"{door}_{q.GetId()}";
+    }
+
+    private void LoadClearedQuestsCache()
+    {
+        clearedQuestKeysToday.Clear();
+        string raw = PlayerPrefs.GetString(GetUserClearedQuestsPrefKey(), "");
+        if (string.IsNullOrEmpty(raw)) return;
+
+        string[] parts = raw.Split('|');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(parts[i]))
+            {
+                clearedQuestKeysToday.Add(parts[i].Trim());
+            }
+        }
+    }
+
+    private void SaveClearedQuestsCache()
+    {
+        string joined = string.Join("|", clearedQuestKeysToday);
+        PlayerPrefs.SetString(GetUserClearedQuestsPrefKey(), joined);
+        PlayerPrefs.Save();
+    }
+
+    private void MarkQuestAsCleared(QuestData q, string doorLabel)
+    {
+        if (q == null) return;
+        q.isCleared = 1;
+        string key = BuildQuestUniqueKey(q, doorLabel);
+        if (!string.IsNullOrEmpty(key))
+        {
+            clearedQuestKeysToday.Add(key);
+            SaveClearedQuestsCache();
+        }
+    }
+
+    private bool IsQuestAlreadyCleared(QuestData q, string doorLabel)
+    {
+        if (q == null) return false;
+        if (q.GetIsCleared()) return true;
+
+        string key = BuildQuestUniqueKey(q, doorLabel);
+        return !string.IsNullOrEmpty(key) && clearedQuestKeysToday.Contains(key);
+    }
+
+    private bool IsCostumeOwned(int costumeIndex)
+    {
+        if (costumeIndex == 0) return true;
+        if (costumeIndex == 1) return isPirateCostumeOwned;
+        if (costumeIndex == 2) return isCostume2Owned;
+        return false;
+    }
+
+    private int GetCostumePrice(int costumeIndex)
+    {
+        if (costumeIndex == 1) return pirateCostumePrice;
+        if (costumeIndex == 2) return costume2Price;
+        return 0;
+    }
+
+    private string GetCostumeName(int costumeIndex)
+    {
+        if (costumeIndex == 1) return string.IsNullOrEmpty(pirateCostumeName) ? "かいぞく" : pirateCostumeName;
+        if (costumeIndex == 2)
+        {
+            bool isBoy = (confirmedCharacterIndex == 0 || confirmedCharacterIndex == 2);
+            return isBoy ? "おうさま" : "おひめさま";
+        }
+        return "いつものふく";
+    }
+
+    private void LoadLocalUserCostumeCache()
+    {
+        isPirateCostumeOwned = PlayerPrefs.GetInt(GetUserPirateOwnedPrefKey(), 0) == 1;
+        isCostume2Owned = PlayerPrefs.GetInt(GetUserCostume2OwnedPrefKey(), 0) == 1;
+        confirmedCostumeIndex = Mathf.Clamp(PlayerPrefs.GetInt(GetUserCostumePrefKey(), 0), 0, 2);
+        if (!IsCostumeOwned(confirmedCostumeIndex))
+        {
+            confirmedCostumeIndex = 0;
+        }
+        pendingCostumeIndex = confirmedCostumeIndex;
+    }
+
+    private void SaveLocalUserCostumeCache()
+    {
+        PlayerPrefs.SetInt(GetUserCharacterPrefKey(), confirmedCharacterIndex);
+        PlayerPrefs.SetInt(GetUserPirateOwnedPrefKey(), isPirateCostumeOwned ? 1 : 0);
+        PlayerPrefs.SetInt(GetUserCostume2OwnedPrefKey(), isCostume2Owned ? 1 : 0);
+        PlayerPrefs.SetInt(GetUserCostumePrefKey(), confirmedCostumeIndex);
+        PlayerPrefs.Save();
     }
 
     private int CharacterIdToIndex(string characterId)
@@ -137,12 +287,21 @@ public class ChildSceneManager : MonoBehaviour
     {
         confirmedCharacterIndex = Mathf.Clamp(PlayerPrefs.GetInt(GetUserCharacterPrefKey(), 0), 0, CharacterIdTable.Length - 1);
         pendingCharacterIndex = confirmedCharacterIndex;
+        LoadLocalUserCostumeCache();
+        LoadClearedQuestsCache();
+
+        if (purchaseConfirmDialog != null)
+        {
+            purchaseConfirmDialog.SetActive(false);
+        }
 
         ShowPanel(Tobirasentaku);
         RefreshDoorButtons();
         BindCharacterButtons();
+        BindCostumeButtons();
         ApplyCharacterVisual(confirmedCharacterIndex);
         UpdateCharacterSelectionFrames(pendingCharacterIndex);
+        UpdateCostumeUI();
 
         if (childNameText != null && !string.IsNullOrEmpty(UserSession.ChildName))
         {
@@ -151,17 +310,28 @@ public class ChildSceneManager : MonoBehaviour
 
         UpdateTimerUI(defaultSeconds);
         UpdateStatusUI();
+        FetchTimeZones();
         FetchUserStatus();
         FetchQuests();
     }
 
     private void Update()
     {
+        // 扉選択画面表示中は1秒ごとに現在時刻とDB開始時刻を比較して扉ロックを更新
+        if (Tobirasentaku != null && Tobirasentaku.activeSelf)
+        {
+            doorRefreshTimer += Time.deltaTime;
+            if (doorRefreshTimer >= 1f)
+            {
+                doorRefreshTimer = 0f;
+                RefreshDoorButtons();
+            }
+        }
+
         if (!isTimerRunning) return;
 
         remainingSeconds -= Time.deltaTime;
 
-        // 00:00 になったらタイマーを止めて失敗ログを送信し、失敗画面へ自動遷移
         if (remainingSeconds <= 0f)
         {
             remainingSeconds = 0f;
@@ -174,6 +344,21 @@ public class ChildSceneManager : MonoBehaviour
         }
 
         UpdateTimerUI(remainingSeconds);
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus)
+        {
+            SaveLocalUserCostumeCache();
+            SaveClearedQuestsCache();
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveLocalUserCostumeCache();
+        SaveClearedQuestsCache();
     }
 
     // ==========================================
@@ -208,7 +393,6 @@ public class ChildSceneManager : MonoBehaviour
         }
     }
 
-    // キャラ選択ボタン（0:おとこのこ[CH001], 1:おんなのこ1[CH002], 2:おとこのこ2[CH003], 3:おんなのこ2[CH004]）
     public void OnSelectCharacter(int index)
     {
         if (index < 0 || index >= CharacterIdTable.Length) return;
@@ -228,12 +412,10 @@ public class ChildSceneManager : MonoBehaviour
         }
     }
 
-    // 「これにする！」ボタンで確定・ユーザー別に保存し、DBとUI（メイン＋おとも＋名前）に反映
     public void OnClickConfirmCharacter()
     {
         confirmedCharacterIndex = pendingCharacterIndex;
-        PlayerPrefs.SetInt(GetUserCharacterPrefKey(), confirmedCharacterIndex);
-        PlayerPrefs.Save();
+        SaveLocalUserCostumeCache();
 
         ApplyCharacterVisual(confirmedCharacterIndex);
         SaveUserStatusToDb();
@@ -244,32 +426,283 @@ public class ChildSceneManager : MonoBehaviour
         }
     }
 
+    // ==========================================
+    // 着せ替え（Lockマーク・価格表記・購入確認・DB保存）
+    // ==========================================
+    private void BindCostumeButtons()
+    {
+        if (selectDefaultCostumeButton != null)
+        {
+            selectDefaultCostumeButton.onClick.RemoveAllListeners();
+            selectDefaultCostumeButton.onClick.AddListener(() => OnSelectCostume(0));
+        }
+        if (selectPirateCostumeButton != null)
+        {
+            selectPirateCostumeButton.onClick.RemoveAllListeners();
+            selectPirateCostumeButton.onClick.AddListener(() => OnSelectCostume(1));
+        }
+        if (selectCostume2Button != null)
+        {
+            selectCostume2Button.onClick.RemoveAllListeners();
+            selectCostume2Button.onClick.AddListener(() => OnSelectCostume(2));
+        }
+        if (confirmCostumeButton != null)
+        {
+            confirmCostumeButton.onClick.RemoveAllListeners();
+            confirmCostumeButton.onClick.AddListener(OnClickConfirmCostume);
+        }
+        if (purchaseYesButton != null)
+        {
+            purchaseYesButton.onClick.RemoveAllListeners();
+            purchaseYesButton.onClick.AddListener(OnClickConfirmPurchaseYes);
+        }
+        if (purchaseNoButton != null)
+        {
+            purchaseNoButton.onClick.RemoveAllListeners();
+            purchaseNoButton.onClick.AddListener(OnClickConfirmPurchaseNo);
+        }
+    }
+
+    public void OnSelectCostume(int costumeIndex)
+    {
+        pendingCostumeIndex = Mathf.Clamp(costumeIndex, 0, 2);
+
+        if (IsCostumeOwned(pendingCostumeIndex))
+        {
+            confirmedCostumeIndex = pendingCostumeIndex;
+            SaveLocalUserCostumeCache();
+            ApplyCharacterVisual(confirmedCharacterIndex);
+            UpdateCostumeUI();
+            SaveUserStatusToDb();
+
+            if (costumeSpeechObject != null)
+            {
+                string msg = pendingCostumeIndex == 0
+                    ? "いつもの ふくに きがえたよ！"
+                    : $"{GetCostumeName(pendingCostumeIndex)}の ふくに きがえたよ！";
+                SetTextToObjects(new GameObject[] { costumeSpeechObject }, msg);
+            }
+            return;
+        }
+
+        ApplyCharacterVisualWithCostume(confirmedCharacterIndex, pendingCostumeIndex);
+        UpdateCostumeUI();
+        TryOpenPurchaseDialog(pendingCostumeIndex);
+    }
+
+    public void OnClickConfirmCostume()
+    {
+        if (!IsCostumeOwned(pendingCostumeIndex))
+        {
+            TryOpenPurchaseDialog(pendingCostumeIndex);
+            return;
+        }
+
+        confirmedCostumeIndex = pendingCostumeIndex;
+        SaveLocalUserCostumeCache();
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCostumeUI();
+        SaveUserStatusToDb();
+    }
+
+    private void TryOpenPurchaseDialog(int costumeIndex)
+    {
+        int price = GetCostumePrice(costumeIndex);
+        string cName = GetCostumeName(costumeIndex);
+
+        if (currentCoins < price)
+        {
+            if (costumeSpeechObject != null)
+            {
+                SetTextToObjects(new GameObject[] { costumeSpeechObject }, $"コインが たりないよ！（{price}コイン ひつよう）");
+            }
+            return;
+        }
+
+        pendingPurchaseCostumeIndex = costumeIndex;
+
+        if (purchaseConfirmDialog != null)
+        {
+            if (purchaseConfirmMessageObj != null)
+            {
+                SetTextToObjects(new GameObject[] { purchaseConfirmMessageObj }, $"{price}コインで\n{cName}の ふくを 購入する？");
+            }
+            purchaseConfirmDialog.SetActive(true);
+        }
+        else
+        {
+            OnClickConfirmPurchaseYes();
+        }
+    }
+
+    public void OnClickConfirmPurchaseYes()
+    {
+        if (purchaseConfirmDialog != null)
+        {
+            purchaseConfirmDialog.SetActive(false);
+        }
+
+        int targetIndex = pendingPurchaseCostumeIndex > 0 ? pendingPurchaseCostumeIndex : pendingCostumeIndex;
+        if (targetIndex <= 0 || IsCostumeOwned(targetIndex)) return;
+
+        int price = GetCostumePrice(targetIndex);
+        if (currentCoins < price)
+        {
+            if (costumeSpeechObject != null)
+            {
+                SetTextToObjects(new GameObject[] { costumeSpeechObject }, $"コインが たりないよ！（{price}コイン ひつよう）");
+            }
+            return;
+        }
+
+        currentCoins -= price;
+        if (targetIndex == 1) isPirateCostumeOwned = true;
+        if (targetIndex == 2) isCostume2Owned = true;
+
+        confirmedCostumeIndex = targetIndex;
+        pendingCostumeIndex = targetIndex;
+        pendingPurchaseCostumeIndex = -1;
+
+        SaveLocalUserCostumeCache();
+        UpdateStatusUI();
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCostumeUI();
+
+        SaveUserStatusToDb();
+
+        if (costumeSpeechObject != null)
+        {
+            SetTextToObjects(new GameObject[] { costumeSpeechObject }, $"{GetCostumeName(targetIndex)}の ふくを ゲットしたよ！");
+        }
+    }
+
+    public void OnClickConfirmPurchaseNo()
+    {
+        if (purchaseConfirmDialog != null)
+        {
+            purchaseConfirmDialog.SetActive(false);
+        }
+
+        pendingPurchaseCostumeIndex = -1;
+        pendingCostumeIndex = confirmedCostumeIndex;
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCostumeUI();
+    }
+
+    private void UpdateCostumeUI()
+    {
+        if (pirateLockOverlay != null)
+        {
+            pirateLockOverlay.SetActive(!isPirateCostumeOwned);
+        }
+        if (piratePriceTextObj != null)
+        {
+            piratePriceTextObj.SetActive(!isPirateCostumeOwned);
+            if (!isPirateCostumeOwned)
+            {
+                SetTextToObjects(new GameObject[] { piratePriceTextObj }, $"{pirateCostumePrice}コイン");
+            }
+        }
+
+        if (costume2LockOverlay != null)
+        {
+            costume2LockOverlay.SetActive(!isCostume2Owned);
+        }
+        if (costume2PriceTextObj != null)
+        {
+            costume2PriceTextObj.SetActive(!isCostume2Owned);
+            if (!isCostume2Owned)
+            {
+                SetTextToObjects(new GameObject[] { costume2PriceTextObj }, $"{costume2Price}コイン");
+            }
+        }
+
+        if (confirmCostumeButton != null)
+        {
+            string label;
+            if (!IsCostumeOwned(pendingCostumeIndex))
+            {
+                int price = GetCostumePrice(pendingCostumeIndex);
+                label = currentCoins >= price
+                    ? $"かう（{price}コイン）"
+                    : $"コイン不足（{price}）";
+            }
+            else if (pendingCostumeIndex == confirmedCostumeIndex)
+            {
+                label = "きがえずみ";
+            }
+            else
+            {
+                label = "きがえる！";
+            }
+            SetTextToObjects(new GameObject[] { confirmCostumeButton.gameObject }, label);
+        }
+
+        if (costumeSpeechObject != null)
+        {
+            if (!IsCostumeOwned(pendingCostumeIndex))
+            {
+                int price = GetCostumePrice(pendingCostumeIndex);
+                string cName = GetCostumeName(pendingCostumeIndex);
+                SetTextToObjects(new GameObject[] { costumeSpeechObject },
+                    currentCoins >= price
+                        ? $"{cName}（{price}コイン）"
+                        : $"コインが たりないよ！（{price}コイン）");
+            }
+            else
+            {
+                SetTextToObjects(new GameObject[] { costumeSpeechObject }, "すきな ふくを えらんでね");
+            }
+        }
+    }
+
     private void ApplyCharacterVisual(int index)
     {
-        // 1. メインキャラクターの反映（サイズは変えず画像のみ切り替え）
-        if (targetCharacterImages != null && characterSprites != null && index < characterSprites.Length && characterSprites[index] != null)
+        ApplyCharacterVisualWithCostume(index, confirmedCostumeIndex);
+    }
+
+    private void ApplyCharacterVisualWithCostume(int index, int costumeIndex)
+    {
+        Sprite selectedSprite = (characterSprites != null && index < characterSprites.Length) ? characterSprites[index] : null;
+        Texture selectedTexture = (characterTextures != null && index < characterTextures.Length) ? characterTextures[index] : null;
+
+        if (costumeIndex == 1)
+        {
+            if (pirateCharacterSprites != null && index < pirateCharacterSprites.Length && pirateCharacterSprites[index] != null)
+                selectedSprite = pirateCharacterSprites[index];
+            if (pirateCharacterTextures != null && index < pirateCharacterTextures.Length && pirateCharacterTextures[index] != null)
+                selectedTexture = pirateCharacterTextures[index];
+        }
+        else if (costumeIndex == 2)
+        {
+            if (costume2CharacterSprites != null && index < costume2CharacterSprites.Length && costume2CharacterSprites[index] != null)
+                selectedSprite = costume2CharacterSprites[index];
+            if (costume2CharacterTextures != null && index < costume2CharacterTextures.Length && costume2CharacterTextures[index] != null)
+                selectedTexture = costume2CharacterTextures[index];
+        }
+
+        if (targetCharacterImages != null && selectedSprite != null)
         {
             for (int i = 0; i < targetCharacterImages.Length; i++)
             {
                 if (targetCharacterImages[i] != null)
                 {
-                    targetCharacterImages[i].sprite = characterSprites[index];
+                    targetCharacterImages[i].sprite = selectedSprite;
                 }
             }
         }
 
-        if (targetCharacterRawImages != null && characterTextures != null && index < characterTextures.Length && characterTextures[index] != null)
+        if (targetCharacterRawImages != null && selectedTexture != null)
         {
             for (int i = 0; i < targetCharacterRawImages.Length; i++)
             {
                 if (targetCharacterRawImages[i] != null)
                 {
-                    targetCharacterRawImages[i].texture = characterTextures[index];
+                    targetCharacterRawImages[i].texture = selectedTexture;
                 }
             }
         }
 
-        // 2. おともキャラクターの反映（メインキャラと同じ index に連動）
         if (targetCompanionImages != null && companionSprites != null && index < companionSprites.Length && companionSprites[index] != null)
         {
             for (int i = 0; i < targetCompanionImages.Length; i++)
@@ -292,7 +725,6 @@ public class ChildSceneManager : MonoBehaviour
             }
         }
 
-        // 3. 名前テキストの反映（「いっしょにぼうけんするキャラ」画面の下部ラベル Kyaranamae / Otomonamae）
         if (mainCharacterNameObject != null && mainCharacterNames != null && index >= 0 && index < mainCharacterNames.Length)
         {
             SetTextToObjects(new GameObject[] { mainCharacterNameObject }, mainCharacterNames[index]);
@@ -303,7 +735,6 @@ public class ChildSceneManager : MonoBehaviour
             SetTextToObjects(new GameObject[] { companionCharacterNameObject }, companionCharacterNames[index]);
         }
     }
-  
 
     // ==========================================
     // 全画面の右上ステータス表示を一括更新
@@ -360,10 +791,8 @@ public class ChildSceneManager : MonoBehaviour
         int gainedCoins = completedQuest.GetCoins();
         int gainedExp = completedQuest.GetExp();
 
-        // 1. コインはそのまま加算
         currentCoins += gainedCoins;
 
-        // 2. つぎのレベルまで - 獲得した経験値
         int expToSubtract = gainedExp;
         while (expToSubtract > 0)
         {
@@ -374,7 +803,6 @@ public class ChildSceneManager : MonoBehaviour
             }
             else
             {
-                // 0以下になったら余り経験値を出し、レベル+1して新しい「次のレベルまで（level × 25）」から余りを引く
                 int overflowExp = expToSubtract - remainingExpToNextLevel;
                 currentLevel += 1;
 
@@ -402,8 +830,49 @@ public class ChildSceneManager : MonoBehaviour
     }
 
     // ==========================================
-    // 扉選択の時間帯制御
+    // 扉選択の時間帯制御（DBの開始時刻と現在時刻を比較）
     // ==========================================
+    public void FetchTimeZones()
+    {
+        if (ApiClient.Instance == null) return;
+
+        string userId = GetCurrentUserId();
+        StartCoroutine(ApiClient.Instance.GetRequest(
+            $"/timezone?userId={userId}",
+            onSuccess: (json) =>
+            {
+                TimeZoneResponse tz = JsonUtility.FromJson<TimeZoneResponse>(json);
+                if (tz != null &&
+                    ParseTimeToMinutes(tz.GetMorningStart(), out int mMin) &&
+                    ParseTimeToMinutes(tz.GetDayStart(), out int dMin) &&
+                    ParseTimeToMinutes(tz.GetNightStart(), out int nMin) &&
+                    mMin < dMin && dMin < nMin)
+                {
+                    morningStartMinutes = mMin;
+                    dayStartMinutes = dMin;
+                    nightStartMinutes = nMin;
+                    RefreshDoorButtons();
+                }
+            },
+            onError: (err) => Debug.LogError($"[子供] 時間帯取得エラー: {err}")
+        ));
+    }
+
+    private bool ParseTimeToMinutes(string raw, out int totalMinutes)
+    {
+        totalMinutes = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        string[] parts = raw.Trim().Replace("：", ":").Split(':');
+        if (parts.Length < 2) return false;
+
+        if (!int.TryParse(parts[0], out int h) || !int.TryParse(parts[1], out int m)) return false;
+        if (h < 0 || h > 23 || m < 0 || m > 59) return false;
+
+        totalMinutes = h * 60 + m;
+        return true;
+    }
+
     public void RefreshDoorButtons()
     {
         TimeSlot currentSlot = GetCurrentTimeSlot();
@@ -414,9 +883,18 @@ public class ChildSceneManager : MonoBehaviour
 
     private TimeSlot GetCurrentTimeSlot()
     {
-        int hour = overrideHourForTest ? testHour : DateTime.Now.Hour;
-        if (hour >= 5 && hour < 12) return TimeSlot.Morning;
-        if (hour >= 12 && hour < 18) return TimeSlot.Day;
+        int nowMinutes = overrideHourForTest
+            ? (testHour * 60 + testMinute)
+            : (DateTime.Now.Hour * 60 + DateTime.Now.Minute);
+
+        if (nowMinutes >= morningStartMinutes && nowMinutes < dayStartMinutes)
+        {
+            return TimeSlot.Morning;
+        }
+        if (nowMinutes >= dayStartMinutes && nowMinutes < nightStartMinutes)
+        {
+            return TimeSlot.Day;
+        }
         return TimeSlot.Night;
     }
 
@@ -469,7 +947,7 @@ public class ChildSceneManager : MonoBehaviour
     }
 
     // ==========================================
-    // スケジュール抽出とボタン生成
+    // スケジュール抽出とボタン生成（クリア済みクエストは除外）
     // ==========================================
     private void ApplyQuestsToSelectScreen(string doorLabel)
     {
@@ -484,6 +962,8 @@ public class ChildSceneManager : MonoBehaviour
             if (!IsWithinDateRange(q.GetStartDate(), q.GetEndDate(), today))
                 continue;
             if (!IsMatchingRepeatRule(q.GetRepeatRule(), today))
+                continue;
+            if (IsQuestAlreadyCleared(q, doorLabel))
                 continue;
 
             activeDoorQuests.Add(q);
@@ -606,7 +1086,11 @@ public class ChildSceneManager : MonoBehaviour
     public void ShowPanel(GameObject targetPanel)
     {
         if (targetPanel != Kuesutozikkou) isTimerRunning = false;
-        if (targetPanel == Tobirasentaku) RefreshDoorButtons();
+        if (targetPanel == Tobirasentaku)
+        {
+            FetchTimeZones();
+            RefreshDoorButtons();
+        }
         if (targetPanel == Kuesutosentaku)
         {
             if (string.IsNullOrEmpty(currentDoorLabel)) currentDoorLabel = GetCurrentDoorLabel();
@@ -617,6 +1101,11 @@ public class ChildSceneManager : MonoBehaviour
             pendingCharacterIndex = confirmedCharacterIndex;
             UpdateCharacterSelectionFrames(pendingCharacterIndex);
         }
+        if (targetPanel == Kyarakutakisekae)
+        {
+            pendingCostumeIndex = confirmedCostumeIndex;
+            UpdateCostumeUI();
+        }
 
         if (Tobirasentaku != null) Tobirasentaku.SetActive(targetPanel == Tobirasentaku);
         if (Kuesutosentaku != null) Kuesutosentaku.SetActive(targetPanel == Kuesutosentaku);
@@ -626,6 +1115,7 @@ public class ChildSceneManager : MonoBehaviour
         if (Kyarakutahyouzi != null) Kyarakutahyouzi.SetActive(targetPanel == Kyarakutahyouzi);
         if (Kyarakutakisekae != null) Kyarakutakisekae.SetActive(targetPanel == Kyarakutakisekae);
         if (Kyarakutajenkou != null) Kyarakutajenkou.SetActive(targetPanel == Kyarakutajenkou);
+        if (purchaseConfirmDialog != null) purchaseConfirmDialog.SetActive(false);
 
         ApplyCharacterVisual(confirmedCharacterIndex);
     }
@@ -642,11 +1132,16 @@ public class ChildSceneManager : MonoBehaviour
 
     public void LoadSceneByName(string sceneName)
     {
+        // シーン遷移（タイトル戻り・ログアウト）前に現在のキャラ・衣装・クリア状態を確実に保存
+        SaveLocalUserCostumeCache();
+        SaveClearedQuestsCache();
+        SaveUserStatusToDb();
+
         SceneManager.LoadScene(sceneName);
     }
 
     // ==========================================
-    // API 通信（ステータス取得・保存 / クエスト取得 / 完了・失敗ログ送信）
+    // API 通信（ステータス＆購入済み衣装の取得・保存 / クエスト取得 / ログ送信）
     // ==========================================
     private string GetCurrentUserId()
     {
@@ -656,6 +1151,17 @@ public class ChildSceneManager : MonoBehaviour
     public void FetchUserStatus()
     {
         string userId = GetCurrentUserId();
+
+        // 1. まずローカルキャッシュ（ユーザーID別）から確実に復元
+        confirmedCharacterIndex = Mathf.Clamp(PlayerPrefs.GetInt(GetUserCharacterPrefKey(), 0), 0, CharacterIdTable.Length - 1);
+        pendingCharacterIndex = confirmedCharacterIndex;
+        LoadLocalUserCostumeCache();
+        LoadClearedQuestsCache();
+
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCharacterSelectionFrames(pendingCharacterIndex);
+        UpdateCostumeUI();
+
         if (ApiClient.Instance == null) return;
 
         StartCoroutine(ApiClient.Instance.GetRequest(
@@ -669,6 +1175,7 @@ public class ChildSceneManager : MonoBehaviour
                     remainingExpToNextLevel = Mathf.Max(1, status.exp);
                     currentCoins = Mathf.Max(0, status.coins);
 
+                    // キャラクター：DBに有効なIDがあれば反映、空ならローカル維持
                     string dbCharId = status.GetCharacterId();
                     if (!string.IsNullOrEmpty(dbCharId))
                     {
@@ -678,9 +1185,33 @@ public class ChildSceneManager : MonoBehaviour
                         PlayerPrefs.Save();
                     }
 
+                    // 購入済みフラグ：DBまたはローカルのどちらかでtrueなら所持扱い
+                    isPirateCostumeOwned = status.GetIsPirateOwned() || isPirateCostumeOwned;
+                    isCostume2Owned = status.GetIsCostume2Owned() || isCostume2Owned;
+
+                    // 着用衣装：DBが未対応(0)の場合はローカルの選択衣装を維持し、DBにも再同期
+                    int dbCostume = Mathf.Clamp(status.GetSelectedCostume(), 0, 2);
+                    if (dbCostume > 0 && IsCostumeOwned(dbCostume))
+                    {
+                        confirmedCostumeIndex = dbCostume;
+                    }
+                    else if (!IsCostumeOwned(confirmedCostumeIndex))
+                    {
+                        confirmedCostumeIndex = 0;
+                    }
+                    pendingCostumeIndex = confirmedCostumeIndex;
+                    SaveLocalUserCostumeCache();
+
                     UpdateStatusUI();
+                    UpdateCostumeUI();
                     ApplyCharacterVisual(confirmedCharacterIndex);
                     UpdateCharacterSelectionFrames(pendingCharacterIndex);
+
+                    // DB側とローカル側にズレがあれば最新状態をDBへ送信
+                    if (dbCostume != confirmedCostumeIndex)
+                    {
+                        SaveUserStatusToDb();
+                    }
                 }
             },
             onError: (err) => Debug.LogError($"[子供] ステータス取得エラー: {err}")
@@ -697,16 +1228,66 @@ public class ChildSceneManager : MonoBehaviour
             level = currentLevel,
             exp = remainingExpToNextLevel,
             coins = currentCoins,
-            characterId = IndexToCharacterId(confirmedCharacterIndex)
+            characterId = IndexToCharacterId(confirmedCharacterIndex),
+            isPirateOwned = isPirateCostumeOwned ? 1 : 0,
+            isCostume2Owned = isCostume2Owned ? 1 : 0,
+            selectedCostume = confirmedCostumeIndex
         };
 
         string json = JsonUtility.ToJson(req);
         StartCoroutine(ApiClient.Instance.PostRequest(
             "/status/update",
             json,
-            onSuccess: (res) => Debug.Log($"[子供] DBステータス更新成功: Lv.{currentLevel}, 次まで:{remainingExpToNextLevel}, コイン:{currentCoins}, キャラ:{req.characterId}"),
+            onSuccess: (res) => Debug.Log($"[子供] DBステータス更新成功: Lv.{currentLevel}, コイン:{currentCoins}, キャラ:{req.characterId}, 海賊所持:{req.isPirateOwned}, 衣装2所持:{req.isCostume2Owned}, 着用:{req.selectedCostume}"),
             onError: (err) => Debug.LogWarning($"[子供] DBステータス更新スキップ/エラー: {err}")
         ));
+    }
+
+    // ==========================================
+    // テスト用：DBとUnityローカルデータを初期状態へ一括リセット
+    // ==========================================
+    [ContextMenu("現在のユーザーデータを初期化（DB＋ローカル）")]
+    public void ResetAllUserProgress()
+    {
+        currentLevel = 1;
+        remainingExpToNextLevel = GetRequiredExpForLevel(1); // 25
+        currentCoins = 300; // すぐ購入テストしたい場合は300（0にしたい場合は0に変更）
+
+        confirmedCharacterIndex = 0; // CH001（おとこのこ1）
+        pendingCharacterIndex = 0;
+
+        isPirateCostumeOwned = false;
+        isCostume2Owned = false;
+        confirmedCostumeIndex = 0;   // デフォルト服
+        pendingCostumeIndex = 0;
+        pendingPurchaseCostumeIndex = -1;
+
+        clearedQuestKeysToday.Clear();
+        foreach (var q in allQuests)
+        {
+            if (q != null) q.isCleared = 0;
+        }
+
+        PlayerPrefs.DeleteKey(GetUserCharacterPrefKey());
+        PlayerPrefs.DeleteKey(GetUserCostumePrefKey());
+        PlayerPrefs.DeleteKey(GetUserPirateOwnedPrefKey());
+        PlayerPrefs.DeleteKey(GetUserCostume2OwnedPrefKey());
+        PlayerPrefs.DeleteKey(GetUserClearedQuestsPrefKey());
+        PlayerPrefs.Save();
+
+        if (purchaseConfirmDialog != null) purchaseConfirmDialog.SetActive(false);
+        UpdateStatusUI();
+        UpdateCostumeUI();
+        ApplyCharacterVisual(confirmedCharacterIndex);
+        UpdateCharacterSelectionFrames(pendingCharacterIndex);
+        if (!string.IsNullOrEmpty(currentDoorLabel))
+        {
+            ApplyQuestsToSelectScreen(currentDoorLabel);
+        }
+
+        SaveUserStatusToDb();
+
+        Debug.Log($"[子供] ユーザー({GetCurrentUserId()})のDBとローカルデータを初期化しました");
     }
 
     public void FetchQuests()
@@ -796,7 +1377,6 @@ public class ChildSceneManager : MonoBehaviour
         UpdateTimerUI(remainingSeconds);
     }
 
-    // 「できた！」ボタンを押したときの完了処理
     public void OnClickCompleteQuest()
     {
         if (!isTimerRunning && remainingSeconds <= 0f) return;
@@ -810,6 +1390,9 @@ public class ChildSceneManager : MonoBehaviour
     public void OnClickCompleteQuestWithDuration(int durationMinutes)
     {
         string targetQuestId = currentSelectedQuest != null ? currentSelectedQuest.GetId() : "Q001";
+
+        // クリア済みとして記録し、次回クエスト選択一覧から除外する
+        MarkQuestAsCleared(currentSelectedQuest, currentDoorLabel);
 
         if (ApiClient.Instance == null)
         {
@@ -845,7 +1428,6 @@ public class ChildSceneManager : MonoBehaviour
         ));
     }
 
-    // 時間切れ（失敗）時のログ送信処理
     private void SendFailedQuestLog()
     {
         if (ApiClient.Instance == null) return;
@@ -887,6 +1469,23 @@ public class ChildSceneManager : MonoBehaviour
     }
 
     [System.Serializable]
+    private class TimeZoneResponse
+    {
+        public string morningStart;
+        public string morning_start;
+        public string dayStart;
+        public string day_start;
+        public string afternoonStart;
+        public string afternoon_start;
+        public string nightStart;
+        public string night_start;
+
+        public string GetMorningStart() => !string.IsNullOrEmpty(morningStart) ? morningStart : morning_start;
+        public string GetDayStart() => !string.IsNullOrEmpty(dayStart) ? dayStart : (!string.IsNullOrEmpty(day_start) ? day_start : (!string.IsNullOrEmpty(afternoonStart) ? afternoonStart : afternoon_start));
+        public string GetNightStart() => !string.IsNullOrEmpty(nightStart) ? nightStart : night_start;
+    }
+
+    [System.Serializable]
     private class UserStatusData
     {
         public string userId;
@@ -895,8 +1494,17 @@ public class ChildSceneManager : MonoBehaviour
         public int level;
         public int exp;
         public int coins;
+        public int isPirateOwned;
+        public int is_pirate_owned;
+        public int isCostume2Owned;
+        public int is_costume2_owned;
+        public int selectedCostume;
+        public int selected_costume;
 
         public string GetCharacterId() => !string.IsNullOrEmpty(characterId) ? characterId : character_id;
+        public bool GetIsPirateOwned() => isPirateOwned == 1 || is_pirate_owned == 1;
+        public bool GetIsCostume2Owned() => isCostume2Owned == 1 || is_costume2_owned == 1;
+        public int GetSelectedCostume() => selectedCostume > 0 ? selectedCostume : selected_costume;
     }
 
     [System.Serializable]
@@ -907,6 +1515,9 @@ public class ChildSceneManager : MonoBehaviour
         public int exp;
         public int coins;
         public string characterId;
+        public int isPirateOwned;
+        public int isCostume2Owned;
+        public int selectedCostume;
     }
 
     [System.Serializable]
@@ -943,6 +1554,9 @@ public class ChildSceneManager : MonoBehaviour
         public string start_date;
         public string endDate;
         public string end_date;
+        public int isCleared;
+        public int is_cleared;
+        public string status;
 
         public string GetId() => !string.IsNullOrEmpty(questId) ? questId : quest_id;
         public string GetName() => !string.IsNullOrEmpty(questName) ? questName : quest_name;
@@ -955,6 +1569,7 @@ public class ChildSceneManager : MonoBehaviour
         public string GetRepeatRule() => !string.IsNullOrEmpty(repeatRule) ? repeatRule : repeat_rule;
         public string GetStartDate() => !string.IsNullOrEmpty(startDate) ? startDate : start_date;
         public string GetEndDate() => !string.IsNullOrEmpty(endDate) ? endDate : end_date;
+        public bool GetIsCleared() => isCleared == 1 || is_cleared == 1 || string.Equals(status, "CLEAR", StringComparison.OrdinalIgnoreCase);
     }
 
     [System.Serializable]
