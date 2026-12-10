@@ -704,6 +704,7 @@ public class ParentSceneManager : MonoBehaviour
             if (t != null) Destroy(t.gameObject);
         }
         spawnedDailyToggles.Clear();
+        dailyToggleQuestMap.Clear();
 
         // 雛形 Toggle をすべて非表示化
         PrepareDailyArea(dailySelectMorningArea, dailySelectMorningToggleTemp, "■【あさの とびら】");
@@ -798,6 +799,7 @@ public class ParentSceneManager : MonoBehaviour
         });
 
         spawnedDailyToggles.Add(newToggle);
+        dailyToggleQuestMap[newToggle] = q;
     }
 
     // クエストの startDate / endDate / repeatRule から対象日に予定があるか判定
@@ -900,13 +902,30 @@ public class ParentSceneManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(editingScheduleId))
         {
-            // 新規作成モード時はフォームをクリアして新規状態に戻す
             SetQuestFormCreateMode();
+            return;
         }
-        else
+
+        string url = $"http://localhost:8080/api/quests/scheduled/{editingScheduleId}";
+        StartCoroutine(DeleteScheduledQuestCoroutine(url));
+    }
+
+    private System.Collections.IEnumerator DeleteScheduledQuestCoroutine(string url)
+    {
+        using (UnityEngine.Networking.UnityWebRequest req = UnityEngine.Networking.UnityWebRequest.Delete(url))
         {
-            // 既存編集モード時の削除処理（次のステップで実装）
-            Debug.Log($"削除対象スケジュール: {editingScheduleId}");
+            yield return req.SendWebRequest();
+            if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                Debug.Log("[保護者] スケジュール削除成功");
+                SetQuestFormCreateMode();
+                FetchQuestsAndLogs();
+            }
+            else
+            {
+                Debug.LogError($"[保護者] 削除エラー: {req.error}");
+                if (saveFeedbackText != null) saveFeedbackText.text = "削除に失敗しました";
+            }
         }
     }
 
@@ -991,6 +1010,88 @@ public class ParentSceneManager : MonoBehaviour
         ));
     }
 
+    // ダイアログ内の各 Toggle と QuestData の紐付け管理
+    private Dictionary<Toggle, QuestData> dailyToggleQuestMap = new Dictionary<Toggle, QuestData>();
+
+    // ダイアログの「新規作成」ボタン押下時
+    public void OnClickDailyDialogCreateButton()
+    {
+        if (parentDailyQuestSelectPanel != null) parentDailyQuestSelectPanel.SetActive(false);
+        SetQuestFormCreateMode(selectedEditDate);
+    }
+
+    // ダイアログの「編集」ボタン押下時
+    public void OnClickDailyDialogEditButton()
+    {
+        QuestData targetQuest = null;
+        foreach (var pair in dailyToggleQuestMap)
+        {
+            if (pair.Key != null && pair.Key.gameObject.activeSelf && pair.Key.isOn)
+            {
+                targetQuest = pair.Value;
+                break;
+            }
+        }
+
+        if (targetQuest == null)
+        {
+            Debug.LogWarning("編集するクエストにチェックが入っていません");
+            return;
+        }
+
+        if (parentDailyQuestSelectPanel != null) parentDailyQuestSelectPanel.SetActive(false);
+        SetQuestFormEditMode(targetQuest);
+    }
+
+    // 右側フォームを「既存クエスト編集」モードにして値を反映
+    public void SetQuestFormEditMode(QuestData q)
+    {
+        if (q == null) return;
+
+        selectedQuestIdForEdit = q.questId;
+        editingScheduleId = q.scheduleId;
+
+        if (editAreaTitleText != null) editAreaTitleText.text = "既存クエスト編集";
+
+        TMP_Text leftBtnText = leftActionButton != null ? leftActionButton.GetComponentInChildren<TMP_Text>() : null;
+        if (leftBtnText != null) leftBtnText.text = "削除";
+
+        TMP_Text rightBtnText = rightActionButton != null ? rightActionButton.GetComponentInChildren<TMP_Text>() : null;
+        if (rightBtnText != null) rightBtnText.text = "更新";
+
+        if (questTitleInput != null) questTitleInput.text = q.questName ?? "";
+        if (timeLimitInput != null) timeLimitInput.text = q.timeLimit > 0 ? q.timeLimit.ToString() : "";
+        if (startDateInput != null) startDateInput.text = q.startDate ?? "";
+        if (endDateInput != null) endDateInput.text = q.endDate ?? "";
+        if (rewardCoinsInput != null) rewardCoinsInput.text = q.rewardCoins.ToString();
+        if (rewardExpInput != null) rewardExpInput.text = q.rewardExp.ToString();
+        if (extraRewardInput != null) extraRewardInput.text = q.extraReward ?? "";
+        if (emergencyFlagToggle != null) emergencyFlagToggle.isOn = (q.isUrgent == 1);
+        if (saveFeedbackText != null) saveFeedbackText.text = "";
+
+        // 繰り返し Dropdown の一致選択
+        if (repeatDropdown != null && !string.IsNullOrEmpty(q.repeatRule))
+        {
+            for (int i = 0; i < repeatDropdown.options.Count; i++)
+            {
+                if (repeatDropdown.options[i].text == q.repeatRule)
+                {
+                    repeatDropdown.value = i;
+                    break;
+                }
+            }
+        }
+
+        // クエストの種類（朝・昼・夜）Dropdown の一致選択
+        if (questTypeDropdown != null)
+        {
+            int targetIdx = 0;
+            if (q.doorType == "昼") targetIdx = 1;
+            else if (q.doorType == "夜") targetIdx = 2;
+            if (targetIdx < questTypeDropdown.options.Count) questTypeDropdown.value = targetIdx;
+        }
+    }
+
     // ==========================================
     // JSON 変換用データクラス
     // ==========================================
@@ -1003,18 +1104,24 @@ public class ParentSceneManager : MonoBehaviour
     [System.Serializable]
     public class QuestData
     {
+        public string scheduleId;
         public string questId;
         public string userId;
         public string questName;
         public string title;
         public string description;
+        public int timeLimit;
         public int rewardCoins;
         public int rewardExp;
+        public string extraReward;
+        public int isUrgent;
         public string timeZone;
         public string doorType;
-        public string repeatRule; // ← 追加
-        public string startDate;  // ← 追加
-        public string endDate;    // ← 追加
+        public string repeatRule;
+        public string startDate;
+        public string endDate;
+        public string illustration;
+        public string color;
     }
 
     [System.Serializable]
