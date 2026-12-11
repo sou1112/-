@@ -33,6 +33,7 @@ public class ParentSceneManager : MonoBehaviour
     [SerializeField] private TMP_InputField endDateInput;         // EndDateInput
     [SerializeField] private TMP_Dropdown questTypeDropdown;      // QuestTypeDropdown（朝・昼・夜）
     [SerializeField] private TMP_Dropdown illustDropdown;         // IllustDropDown
+    [SerializeField] private TMP_Text illustLabelText;            // IllustLabel（任意：未設定でも自動検索して「アイコン」に変更）
     [SerializeField] private TMP_Dropdown colorDropdown;          // ColorDropDown
     [SerializeField] private TMP_InputField rewardCoinsInput;     // GetCoinInput
     [SerializeField] private TMP_InputField rewardExpInput;       // GetExpInput
@@ -103,6 +104,7 @@ public class ParentSceneManager : MonoBehaviour
 
     private void Start()
     {
+        SetupIconDropdown();
         // ゲーム開始時はホーム画面を表示
         ShowPanel(parentHomeCalenderPanel);
 
@@ -873,6 +875,51 @@ public class ParentSceneManager : MonoBehaviour
         return a.Year == b.Year && a.Month == b.Month && a.Day == b.Day;
     }
 
+    // アイコン選択ドロップダウン（10種）の初期化とラベル変更
+    private void SetupIconDropdown()
+    {
+        if (illustLabelText != null)
+        {
+            illustLabelText.text = "アイコン";
+        }
+        else if (illustDropdown != null && illustDropdown.transform.parent != null)
+        {
+            Transform labelTrans = illustDropdown.transform.parent.Find("IllustLabel");
+            if (labelTrans != null)
+            {
+                TMP_Text lbl = labelTrans.GetComponent<TMP_Text>();
+                if (lbl != null) lbl.text = "アイコン";
+            }
+        }
+
+        if (illustDropdown == null) return;
+
+        // 実際のアイコン10種（Icon_01.png 〜 Icon_10.png の順番と一致）
+        string[] iconLabels = new string[]
+        {
+            "歯磨き",
+            "風呂",
+            "着替え",
+            "掃除・片付け",
+            "食事",
+            "手洗い",
+            "勉強",
+            "外出",
+            "睡眠",
+            "汎用"
+        };
+
+        illustDropdown.ClearOptions();
+        List<TMP_Dropdown.OptionData> options = new List<TMP_Dropdown.OptionData>();
+        for (int i = 0; i < iconLabels.Length; i++)
+        {
+            options.Add(new TMP_Dropdown.OptionData(iconLabels[i]));
+        }
+        illustDropdown.AddOptions(options);
+        illustDropdown.value = 0;
+        illustDropdown.RefreshShownValue();
+    }
+
     // UnityのButton.onClick用（引数なし）
     public void SetQuestFormCreateMode()
     {
@@ -1105,6 +1152,38 @@ public class ParentSceneManager : MonoBehaviour
             if (q.doorType == "昼") targetIdx = 1;
             else if (q.doorType == "夜") targetIdx = 2;
             if (targetIdx < questTypeDropdown.options.Count) questTypeDropdown.value = targetIdx;
+        }
+
+        // アイコン（Icon_01.png 〜 Icon_10.png）Dropdown の一致選択
+        if (illustDropdown != null)
+        {
+            int iconIdx = 0;
+            if (!string.IsNullOrEmpty(q.illustration))
+            {
+                // "Icon_03.png" から数字部分 "03" を取り出してインデックス(2)に変換
+                string numPart = q.illustration.Replace("Icon_", "").Replace(".png", "");
+                if (int.TryParse(numPart, out int parsedNum) && parsedNum >= 1 && parsedNum <= 10)
+                {
+                    iconIdx = parsedNum - 1;
+                }
+            }
+            illustDropdown.value = iconIdx;
+            illustDropdown.RefreshShownValue();
+        }
+
+        // カラー Dropdown の一致選択
+        if (colorDropdown != null && !string.IsNullOrEmpty(q.color))
+        {
+            string[] colorCodes = { "#FF5733", "#33A1FF", "#33FF57", "#FFD700", "#A64DFF" };
+            for (int i = 0; i < colorCodes.Length; i++)
+            {
+                if (string.Equals(colorCodes[i], q.color, System.StringComparison.OrdinalIgnoreCase) && i < colorDropdown.options.Count)
+                {
+                    colorDropdown.value = i;
+                    colorDropdown.RefreshShownValue();
+                    break;
+                }
+            }
         }
     }
 
