@@ -1027,8 +1027,9 @@ public class ParentSceneManager : MonoBehaviour
         }
 
         string illustFile = $"Icon_{(illustDropdown != null ? illustDropdown.value + 1 : 1):00}.png";
-        string[] colorCodes = { "#FF5733", "#33A1FF", "#33FF57", "#FFD700", "#A64DFF" };
-        int colorIdx = (colorDropdown != null && colorDropdown.value < colorCodes.Length) ? colorDropdown.value : 0;
+        string colorText = (colorDropdown != null && colorDropdown.options.Count > 0)
+            ? colorDropdown.options[colorDropdown.value].text : "赤";
+        string selectedColorCode = GetColorCodeFromName(colorText);
 
         string notifyText = (notificationDropdown != null && notificationDropdown.options.Count > 0)
             ? notificationDropdown.options[notificationDropdown.value].text : "なし";
@@ -1046,7 +1047,7 @@ public class ParentSceneManager : MonoBehaviour
             extraReward = extraRewardInput != null ? extraRewardInput.text.Trim() : "",
             isUrgent = (emergencyFlagToggle != null && emergencyFlagToggle.isOn) ? 1 : 0,
             illustration = illustFile,
-            color = colorCodes[colorIdx],
+            color = selectedColorCode,
             doorType = doorType,
             repeatRule = repeatText,
             startDate = startDateInput != null ? startDateInput.text.Trim() : System.DateTime.Today.ToString("yyyy-MM-dd"),
@@ -1171,13 +1172,13 @@ public class ParentSceneManager : MonoBehaviour
             illustDropdown.RefreshShownValue();
         }
 
-        // カラー Dropdown の一致選択
+        // カラー Dropdown の一致選択（DBのカラーコードから色名を逆引きして一致させる）
         if (colorDropdown != null && !string.IsNullOrEmpty(q.color))
         {
-            string[] colorCodes = { "#FF5733", "#33A1FF", "#33FF57", "#FFD700", "#A64DFF" };
-            for (int i = 0; i < colorCodes.Length; i++)
+            for (int i = 0; i < colorDropdown.options.Count; i++)
             {
-                if (string.Equals(colorCodes[i], q.color, System.StringComparison.OrdinalIgnoreCase) && i < colorDropdown.options.Count)
+                string optCode = GetColorCodeFromName(colorDropdown.options[i].text);
+                if (string.Equals(optCode, q.color, System.StringComparison.OrdinalIgnoreCase))
                 {
                     colorDropdown.value = i;
                     colorDropdown.RefreshShownValue();
@@ -1185,6 +1186,28 @@ public class ParentSceneManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    // ドロップダウンの色名からカラーコードへ変換
+    private string GetColorCodeFromName(string colorName)
+    {
+        if (string.IsNullOrEmpty(colorName)) return "#FF5733";
+
+        if (colorName.Contains("赤") || colorName.Contains("レッド")) return "#FF5733";
+        if (colorName.Contains("オレンジ") || colorName.Contains("橙")) return "#FF9800";
+        if (colorName.Contains("黄") || colorName.Contains("イエロー")) return "#FFD700";
+        if (colorName.Contains("黄緑") || colorName.Contains("ライム")) return "#8BC34A";
+        if (colorName.Contains("緑") || colorName.Contains("グリーン")) return "#33FF57";
+        if (colorName.Contains("水色") || colorName.Contains("シアン")) return "#00BCD4";
+        if (colorName.Contains("青") || colorName.Contains("ブルー")) return "#33A1FF";
+        if (colorName.Contains("紫") || colorName.Contains("パープル")) return "#A64DFF";
+        if (colorName.Contains("ピンク") || colorName.Contains("桃")) return "#FF69B4";
+        if (colorName.Contains("茶") || colorName.Contains("ブラウン")) return "#8D6E63";
+        if (colorName.Contains("黒") || colorName.Contains("ブラック")) return "#333333";
+        if (colorName.Contains("白") || colorName.Contains("ホワイト")) return "#FFFFFF";
+        if (colorName.Contains("灰") || colorName.Contains("グレー")) return "#9E9E9E";
+
+        return "#FF5733";
     }
 
     // クエスト一覧画面を開くときに呼ぶ（または FetchScheduledQuests 完了時にも更新）
