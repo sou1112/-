@@ -1035,10 +1035,13 @@ public class ParentSceneManager : MonoBehaviour
             ? notificationDropdown.options[notificationDropdown.value].text : "なし";
         if (notifyText != "なし" && notifyText.Length == 5) notifyText += ":00"; // "07:30" -> "07:30:00"
 
+        // ★修正点：editingScheduleId が空（＝新規作成モード）なら、questId も必ず空にして上書きを完全に防ぐ
+        string sendQuestId = string.IsNullOrEmpty(editingScheduleId) ? "" : selectedQuestIdForEdit;
+
         ScheduledQuestSaveRequest req = new ScheduledQuestSaveRequest
         {
             userId = GetCurrentUserId(),
-            questId = selectedQuestIdForEdit,
+            questId = sendQuestId, // ★selectedQuestIdForEdit から変更
             scheduleId = editingScheduleId,
             questName = questTitleInput.text.Trim(),
             timeLimit = timeLimit,
@@ -1056,6 +1059,9 @@ public class ParentSceneManager : MonoBehaviour
         };
 
         string json = JsonUtility.ToJson(req);
+        // ★確認用ログ：新規作成時に "questId":"" になっているか確認できます
+        Debug.Log($"[保護者] 保存リクエスト送信: {json}");
+
         StartCoroutine(ApiClient.Instance.PostRequest(
             "/quests/scheduled",
             json,
