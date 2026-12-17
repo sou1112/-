@@ -8,7 +8,7 @@ public class ApiClient : MonoBehaviour
 {
     public static ApiClient Instance { get; private set; }
 
-    private const string BaseUrl = "http://localhost:8080/api";
+    private const string BaseUrl = "http://10.24.225.12:8080/api";
 
     private void Awake()
     {
