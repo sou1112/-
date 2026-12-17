@@ -112,6 +112,7 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private GameObject nightUrgentBadge;
     [SerializeField] private GameObject[] urgentQuestBannerObjects;
     [SerializeField] private string urgentQuestMessage = "きんきゅうクエストはっせい！";
+    [SerializeField] private string questButtonUrgentChildName = "UrgentBadge";
 
     [Header("4. Kuesutosentaku：固定ボタン配列（自動生成を使わない場合のみ）")]
     [SerializeField] private Button[] questSelectButtons;
@@ -186,9 +187,9 @@ public class ChildSceneManager : MonoBehaviour
     [SerializeField] private Sprite[] costume2CharacterSprites = new Sprite[4];
     [SerializeField] private Texture[] costume2CharacterTextures = new Texture[4];
 
-    [Header("10-3. 衣装3（一年生：レベル50以上 かつ 9999コイン絶対条件・全キャラ共通）")]
+    [Header("10-3. 衣装3（一年生：レベル50かつ 9999コイン絶対条件・全キャラ共通）")]
     [SerializeField] private Button selectCostume3Button;
-    [SerializeField] private string costume3Name = "一年生";
+    [SerializeField] private string costume3Name = "いちねんせい";
     [SerializeField] private int costume3RequiredLevel = 50;
     [SerializeField] private int costume3Price = 9999;
     [SerializeField] private GameObject costume3LockOverlay;
@@ -355,7 +356,7 @@ public class ChildSceneManager : MonoBehaviour
             string dType = q.GetDoorType();
             if (!string.IsNullOrWhiteSpace(dType) && !IsMatchingDoor(dType, checkDoor)) continue;
             if (!IsWithinDateRange(q.GetStartDate(), q.GetEndDate(), today)) continue;
-            if (!IsMatchingRepeatRule(q.GetRepeatRule(), today)) continue;
+            if (!IsMatchingRepeatRule(q.GetRepeatRule(), q.GetStartDate(), today)) continue;
             string door = !string.IsNullOrWhiteSpace(dType) ? dType.Trim() : checkDoor;
             if (IsQuestAlreadyCleared(q, door)) continue;
             return true;
@@ -366,10 +367,11 @@ public class ChildSceneManager : MonoBehaviour
     private void UpdateUrgentQuestNoticeUI()
     {
         string msg = string.IsNullOrWhiteSpace(urgentQuestMessage) ? "きんきゅうクエストはっせい！" : urgentQuestMessage;
+        TimeSlot currentSlot = GetCurrentTimeSlot();
 
-        bool hasMorningUrgent = HasActiveUnclearedUrgentQuest("朝");
-        bool hasDayUrgent = HasActiveUnclearedUrgentQuest("昼");
-        bool hasNightUrgent = HasActiveUnclearedUrgentQuest("夜");
+        bool hasMorningUrgent = (currentSlot == TimeSlot.Morning) && HasActiveUnclearedUrgentQuest("朝");
+        bool hasDayUrgent = (currentSlot == TimeSlot.Day) && HasActiveUnclearedUrgentQuest("昼");
+        bool hasNightUrgent = (currentSlot == TimeSlot.Night) && HasActiveUnclearedUrgentQuest("夜");
 
         if (morningUrgentBadge != null)
         {
@@ -397,6 +399,43 @@ public class ChildSceneManager : MonoBehaviour
         for (int i = 0; i < urgentQuestBannerObjects.Length; i++)
         {
             if (urgentQuestBannerObjects[i] != null) urgentQuestBannerObjects[i].SetActive(hasUrgentInCurrentDoor);
+        }
+    }
+
+    private void BindUrgentBadgeButtons()
+    {
+        SetupUrgentBadgeClick(morningUrgentBadge, "朝");
+        SetupUrgentBadgeClick(dayUrgentBadge, "昼");
+        SetupUrgentBadgeClick(nightUrgentBadge, "夜");
+    }
+
+    private void SetupUrgentBadgeClick(GameObject badgeObj, string doorLabel)
+    {
+        if (badgeObj == null) return;
+        Button btn = badgeObj.GetComponent<Button>();
+        if (btn == null) btn = badgeObj.AddComponent<Button>();
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() => OnClickUrgentBadge(doorLabel));
+    }
+
+    public void OnClickUrgentBadge(string doorLabel)
+    {
+        // 現在の時間帯と違う扉なら遷移しない
+        if (GetCurrentDoorLabel() != doorLabel) return;
+
+        // 緊急クエストがなければ遷移しない
+        if (!HasActiveUnclearedUrgentQuest(doorLabel)) return;
+
+        currentDoorLabel = doorLabel;
+        ApplyQuestsToSelectScreen(doorLabel);
+
+        for (int i = 0; i < activeDoorQuests.Count; i++)
+        {
+            if (IsQuestUrgent(activeDoorQuests[i]))
+            {
+                StartQuestByIndex(i);
+                return;
+            }
         }
     }
 
@@ -431,7 +470,7 @@ public class ChildSceneManager : MonoBehaviour
         if (currentLevel < reqLevel)
         {
             int diff = reqLevel - currentLevel;
-            failMessage = $"Lv.{reqLevel}以上が ひつようだよ！（あと{diff}レベル）";
+            failMessage = $"Lv.{reqLevel}が ひつようだよ！（あと{diff}レベル）";
             return false;
         }
         if (currentCoins < price)
@@ -500,6 +539,7 @@ public class ChildSceneManager : MonoBehaviour
 
         if (purchaseConfirmDialog != null) purchaseConfirmDialog.SetActive(false);
         HideQuestActionImage();
+        BindUrgentBadgeButtons();
         UpdateUrgentQuestNoticeUI();
 
         ShowPanel(Tobirasentaku);
@@ -666,8 +706,8 @@ public class ChildSceneManager : MonoBehaviour
         {
             if (purchaseConfirmMessageObj != null)
             {
-                string reqNote = costumeIndex == 3 ? $"（Lv.{GetCostumeRequiredLevel(3)}達成！）\n" : "";
-                SetTextToObjects(new GameObject[] { purchaseConfirmMessageObj }, $"{reqNote}{price}コインで\n{cName}を 購入する？");
+                string reqNote = costumeIndex == 3 ? $"（Lv.{GetCostumeRequiredLevel(3)}たっせい！）\n" : "";
+                SetTextToObjects(new GameObject[] { purchaseConfirmMessageObj }, $"{reqNote}{price}コインで\n{cName}を かう？");
             }
             purchaseConfirmDialog.SetActive(true);
         }
@@ -754,7 +794,7 @@ public class ChildSceneManager : MonoBehaviour
                 int reqLevel = GetCostumeRequiredLevel(pendingCostumeIndex);
                 int price = GetCostumePrice(pendingCostumeIndex);
                 if (currentLevel < reqLevel) label = $"Lv.{reqLevel}ひつよう";
-                else if (currentCoins < price) label = $"コイン不足（{price}）";
+                else if (currentCoins < price) label = $"コインがたりない（{price}）";
                 else label = $"かう（{price}コイン）";
             }
             else if (pendingCostumeIndex == confirmedCostumeIndex) label = "きがえずみ";
@@ -970,6 +1010,7 @@ public class ChildSceneManager : MonoBehaviour
         SetDoorButtonState(hairuMorningButton, currentSlot == TimeSlot.Morning);
         SetDoorButtonState(hairuDayButton, currentSlot == TimeSlot.Day);
         SetDoorButtonState(hairuNightButton, currentSlot == TimeSlot.Night);
+        UpdateUrgentQuestNoticeUI();
     }
 
     private TimeSlot GetCurrentTimeSlot()
@@ -1142,6 +1183,14 @@ public class ChildSceneManager : MonoBehaviour
     {
         if (btn == null || q == null) return;
 
+        bool isUrgent = IsQuestUrgent(q);
+        string urgentChildName = string.IsNullOrWhiteSpace(questButtonUrgentChildName) ? "UrgentBadge" : questButtonUrgentChildName.Trim();
+        Transform urgentBadgeTr = btn.transform.Find(urgentChildName);
+        if (urgentBadgeTr != null)
+        {
+            urgentBadgeTr.gameObject.SetActive(isUrgent);
+        }
+
         Sprite iconSprite = ResolveQuestIconSprite(q);
         Image iconImg = FindQuestIconTargetImage(btn);
         if (iconImg != null)
@@ -1205,7 +1254,7 @@ public class ChildSceneManager : MonoBehaviour
             string dType = q.GetDoorType();
             if (!string.IsNullOrWhiteSpace(dType) && !IsMatchingDoor(dType, doorLabel)) continue;
             if (!IsWithinDateRange(q.GetStartDate(), q.GetEndDate(), today)) continue;
-            if (!IsMatchingRepeatRule(q.GetRepeatRule(), today)) continue;
+            if (!IsMatchingRepeatRule(q.GetRepeatRule(), q.GetStartDate(), today)) continue;
             if (IsQuestAlreadyCleared(q, doorLabel)) continue;
             activeDoorQuests.Add(q);
         }
@@ -1284,17 +1333,48 @@ public class ChildSceneManager : MonoBehaviour
         return true;
     }
 
-    private bool IsMatchingRepeatRule(string rule, DateTime today)
+    private bool IsMatchingRepeatRule(string rule, string startStr, DateTime today)
     {
         if (string.IsNullOrWhiteSpace(rule)) return true;
         string normalized = rule.Trim().ToUpper();
+
+        // なし・毎日（常に表示）
         if (normalized == "なし" || normalized == "NONE" || normalized == "ONCE" ||
             normalized == "毎日" || normalized == "DAILY" || normalized == "EVERYDAY")
         {
             return true;
         }
+
+        // 曜日指定（MON,WED,FRI など）
         string todayCode = today.DayOfWeek.ToString().Substring(0, 3).ToUpper();
-        return normalized.Contains(todayCode);
+        if (normalized.Contains(todayCode)) return true;
+
+        // 開始日を基準に「毎週・毎月・毎年」を判定
+        if (!string.IsNullOrWhiteSpace(startStr) && DateTime.TryParse(startStr, out DateTime startDate))
+        {
+            // 毎週：開始日と同じ曜日
+            if (normalized == "毎週" || normalized == "WEEKLY")
+            {
+                return today.DayOfWeek == startDate.DayOfWeek;
+            }
+            // 毎月：開始日と同じ日（例：毎月15日）。月末補正あり（例：31日開始なら30日の月の30日にも表示）
+            if (normalized == "毎月" || normalized == "MONTHLY")
+            {
+                int daysInCurrentMonth = DateTime.DaysInMonth(today.Year, today.Month);
+                int targetDay = Mathf.Min(startDate.Day, daysInCurrentMonth);
+                return today.Day == targetDay;
+            }
+            // 毎年：開始日と同じ月・日（例：毎年12月25日）。うるう年補正あり（2/29開始なら平年は2/28に表示）
+            if (normalized == "毎年" || normalized == "YEARLY" || normalized == "ANNUALLY")
+            {
+                if (today.Month != startDate.Month) return false;
+                int daysInCurrentMonth = DateTime.DaysInMonth(today.Year, today.Month);
+                int targetDay = Mathf.Min(startDate.Day, daysInCurrentMonth);
+                return today.Day == targetDay;
+            }
+        }
+
+        return false;
     }
 
     private bool IsMatchingDoor(string dbDoorType, string targetDoorLabel)
@@ -1576,7 +1656,7 @@ public class ChildSceneManager : MonoBehaviour
 
         if (selectedQuestTitleText != null)
         {
-            string urgentTag = IsQuestUrgent(currentSelectedQuest) ? "【緊急】" : "";
+            string urgentTag = IsQuestUrgent(currentSelectedQuest) ? "【きんきゅう】" : "";
             selectedQuestTitleText.text = $"{urgentTag}{currentSelectedQuest.GetName()}";
         }
 
