@@ -969,7 +969,7 @@ public class ParentSceneManager : MonoBehaviour
             return;
         }
 
-        string url = $"http://localhost:8080/api/quests/scheduled/{editingScheduleId}";
+        string url = $"http://10.24.225.12:8080/api/quests/scheduled/{editingScheduleId}";
         StartCoroutine(DeleteScheduledQuestCoroutine(url));
     }
 
@@ -1329,7 +1329,7 @@ public class ParentSceneManager : MonoBehaviour
     private void OnClickDeleteQuestFromList(string scheduleId)
     {
         if (string.IsNullOrEmpty(scheduleId)) return;
-        string url = $"http://localhost:8080/api/quests/scheduled/{scheduleId}";
+        string url = $"http://10.24.225.12:8080/api/quests/scheduled/{scheduleId}";
         StartCoroutine(DeleteQuestFromListCoroutine(url));
     }
 
