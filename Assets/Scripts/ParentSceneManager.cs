@@ -750,6 +750,19 @@ public class ParentSceneManager : MonoBehaviour
         }
 
         OpenDialog(parentDailyQuestSelectPanel);
+
+        // ★追加：UIのサイズとレイアウトを即座に強制再計算する（1回目の表示崩れ防止）
+        Canvas.ForceUpdateCanvases();
+        if (dailySelectMorningArea != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(dailySelectMorningArea.GetComponent<RectTransform>());
+        if (dailySelectAfternoonArea != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(dailySelectAfternoonArea.GetComponent<RectTransform>());
+        if (dailySelectNightArea != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(dailySelectNightArea.GetComponent<RectTransform>());
+
+        // 朝・昼・夜の親（QuestSelectArea）も再計算する
+        if (dailySelectMorningArea != null && dailySelectMorningArea.parent != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(dailySelectMorningArea.parent.GetComponent<RectTransform>());
     }
 
     private void PrepareDailyArea(Transform area, Toggle template, string doorTitle)
