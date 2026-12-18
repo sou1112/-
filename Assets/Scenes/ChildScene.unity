@@ -4994,35 +4994,38 @@ MonoBehaviour:
     customButtonSprite: {fileID: 5409049605836785959, guid: 35d81c0a5ea930743b574fdba3e2414b, type: 3}
     textColor: {r: 0.27450982, g: 0.27450982, b: 0.27450982, a: 1}
   questIconChildObjectName: QuestIcon
-  selectedQuestDetailIconImage: {fileID: 0}
+  selectedQuestDetailIconImage: {fileID: 1949368817}
   questIconStyles:
   - label: "\u6B6F\u78E8\u304D"
     illustrationKey: Icon_01.png
-    iconSprite: {fileID: -8775544128089877722, guid: ce2929b947347854a955c7f55f16ad97, type: 3}
+    iconSprite: {fileID: -1737631657234841841, guid: e03b8161edc5e864ba11fe34529055d8, type: 3}
   - label: "2. \u304A\u98A8\u5442"
     illustrationKey: Icon_02.png
-    iconSprite: {fileID: 0}
+    iconSprite: {fileID: 6927204655918906397, guid: a95d170c4f402ab44b398fcb253ea27e, type: 3}
   - label: "3. \u7740\u66FF\u3048"
     illustrationKey: Icon_03.png
-    iconSprite: {fileID: 0}
+    iconSprite: {fileID: 2035575605194809817, guid: eb454be8349c61148ac7461144296e4a, type: 3}
   - label: "4. \u6383\u9664\u30FB\u7247\u4ED8\u3051"
     illustrationKey: Icon_04.png
-    iconSprite: {fileID: 0}
+    iconSprite: {fileID: 4684289079641653273, guid: 26d5e6f00b59726429d2bab9dba0e615, type: 3}
   - label: "5. \u3054\u306F\u3093"
     illustrationKey: Icon_05.png
-    iconSprite: {fileID: 0}
-  - label: "6. \u52C9\u5F37"
+    iconSprite: {fileID: -3839132936862361207, guid: d030ef0b091cb4d4b94ca0e398017614, type: 3}
+  - label: "6. \u624B\u6D17\u3044"
     illustrationKey: Icon_06.png
-    iconSprite: {fileID: 0}
-  - label: "7. \u304A\u3067\u304B\u3051"
+    iconSprite: {fileID: 1411609766621990968, guid: f50df759271d4c44aa310f17170cd7f7, type: 3}
+  - label: "7.\u52C9\u5F37"
     illustrationKey: Icon_07.png
-    iconSprite: {fileID: 0}
-  - label: "8. \u5BDD\u308B"
+    iconSprite: {fileID: -2834059922065235990, guid: a09c884ef2296f3478c9817bdb01ea1f, type: 3}
+  - label: "8. \u304A\u3067\u304B\u3051"
     illustrationKey: Icon_08.png
-    iconSprite: {fileID: 0}
-  - label: "9. \u6C4E\u7528"
+    iconSprite: {fileID: 1073368948358311699, guid: 9d933cd4878382846974b7888d6c3e4f, type: 3}
+  - label: "9. \u5BDD\u308B"
     illustrationKey: Icon_09.png
-    iconSprite: {fileID: 0}
+    iconSprite: {fileID: 2669279501989017034, guid: 814da0d749e0ad546b6ccc318a6cce5f, type: 3}
+  - label: "10. \u6C4E\u7528"
+    illustrationKey: Icon_10.png
+    iconSprite: {fileID: -3305634686570938142, guid: d6a71842c225b594a8967d157c058eaf, type: 3}
   morningUrgentBadge: {fileID: 834058347}
   dayUrgentBadge: {fileID: 1618792827}
   nightUrgentBadge: {fileID: 1214250264}
@@ -28215,6 +28218,81 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.5}
   m_EffectDistance: {x: 2, y: -2}
   m_UseGraphicAlpha: 1
+--- !u!1 &1949368814
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1949368815}
+  - component: {fileID: 1949368816}
+  - component: {fileID: 1949368817}
+  m_Layer: 5
+  m_Name: QuestIcon
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1949368815
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1949368814}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2089431465}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: -199.79, y: -6.1685944}
+  m_SizeDelta: {x: 100, y: 100}
+  m_Pivot: {x: 0, y: 0.5}
+--- !u!222 &1949368816
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1949368814}
+  m_CullTransparentMesh: 1
+--- !u!114 &1949368817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1949368814}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
 --- !u!1 &1953347897
 GameObject:
   m_ObjectHideFlags: 0
@@ -29247,7 +29325,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 74, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2007962046
@@ -30571,7 +30649,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &2089431465
 RectTransform:
   m_ObjectHideFlags: 0
@@ -30585,6 +30663,7 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2007962045}
+  - {fileID: 1949368815}
   m_Father: {fileID: 1751031201}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
